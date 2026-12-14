@@ -10,37 +10,35 @@
   <style>
     *{box-sizing:border-box}
     html,body{width:100%;margin:0;padding:0;font-family:'DM Sans',sans-serif}
-    body{display:flex;background:#F8FAF9;height:100vh;overflow:hidden}
+    body{display:flex;background:#F5F7FB;height:100vh;overflow:hidden}
     .app-wrapper{display:flex;width:100%;height:100%;flex-direction:row}
-    .sidebar{width:240px;height:100%;background:#10261D;display:flex;flex-direction:column;flex-shrink:0;z-index:40;overflow-y:auto;overflow-x:hidden;transition:transform .3s;scrollbar-width:thin;scrollbar-color:#2D6A4F transparent}
+    .sidebar{width:240px;height:100%;background:#FFFFFF;border-right:1px solid #E6E8EC;display:flex;flex-direction:column;flex-shrink:0;z-index:40;overflow-y:auto;overflow-x:hidden;transition:transform .3s;scrollbar-width:thin;scrollbar-color:#D5DAE3 transparent}
     @media(max-width:1024px){.sidebar{width:200px}}
     @media(max-width:768px){.sidebar{width:180px}}
     @media(max-width:480px){.sidebar{width:160px}}
     .sidebar::-webkit-scrollbar{width:6px}
     .sidebar::-webkit-scrollbar-track{background:transparent}
-    .sidebar::-webkit-scrollbar-thumb{background:#2D6A4F;border-radius:3px}
-    .sidebar-logo-area{display:flex;align-items:center;justify-content:center;border-bottom:1px solid rgba(255,255,255,.1);padding:16px 12px}
-    .sidebar-logo-area .brand-name{color:#fff;font-weight:800;font-size:16px;letter-spacing:1px;text-align:center;line-height:1.3}
-    .sidebar-logo-area .brand-sub{display:block;color:#2F855A;font-size:9px;font-weight:600;letter-spacing:2px;margin-top:2px}
-    .main-area{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;background:#F8FAF9}
+    .sidebar::-webkit-scrollbar-thumb{background:#D5DAE3;border-radius:3px}
+    .sidebar-logo-area{display:flex;align-items:center;gap:10px;padding:16px 14px 12px}
+    .sidebar-logo-img{display:block;width:100%;max-width:208px;height:auto;margin:0 auto}
+    a.sidebar-logo-area{text-decoration:none;cursor:pointer;border-radius:12px;transition:opacity .15s}
+    a.sidebar-logo-area:hover{opacity:.85}
+    .sidebar-logo-icon{width:36px;height:36px;border-radius:10px;background:#2451F5;border:none;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .sidebar-logo-area .brand-name{color:#17202A;font-weight:800;font-size:14.5px;line-height:1.2;min-width:0}
+    .sidebar-logo-area .brand-sub{display:block;color:#6B7280;font-size:10.5px;font-weight:500;margin-top:2px}
+    .main-area{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;background:#F5F7FB}
     .main-area header{flex-shrink:0}
-    .main-content{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 20px 96px}
+    .main-content{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 20px 32px}
     .audit-actions{
-      position:sticky;
-      bottom:0;
-      background:#fff;
-      padding:12px 0 calc(12px + env(safe-area-inset-bottom));
-      margin:12px 0 0;
-      box-shadow:0 -8px 18px -10px rgba(0,0,0,.28);
-      z-index:30;
+      margin:20px 0 0;
+      padding-top:16px;
+      border-top:1px solid #E6ECE8;
     }
+    .audit-actions button{min-height:44px}
     @media(max-width:768px){
-      .main-content{padding:12px 16px 120px}
+      .main-content{padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
       .audit-actions{
-        bottom:0;
-        margin-left:-16px;
-        margin-right:-16px;
-        padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+        flex-direction:column-reverse;
         gap:8px;
       }
       .audit-actions button{
@@ -53,10 +51,76 @@
     #rel-type-selector.hidden{display:none !important}
     #rel-filters-section{display:none}
     #rel-filters-section.show{display:block !important}
-    .nav-link{display:flex;align-items:center;gap:12px;padding:10px 16px;margin:4px 8px;color:rgba(255,255,255,.75);font-size:14px;font-weight:500;cursor:pointer;transition:all .2s;border-left:4px solid transparent;border-radius:6px;white-space:nowrap;height:40px}
+    .nav-link{display:flex;align-items:center;gap:11px;padding:8px 12px;margin:2px 10px;color:#5B6472;font-size:14px;font-weight:500;cursor:pointer;transition:all .2s;border:1px solid transparent;border-radius:9px;white-space:nowrap;height:38px}
+    .season-card{margin:4px 12px 10px;padding:10px 11px;border-radius:12px;background:#E9EEFF;border:1px solid #E9EEFF;cursor:pointer}
+    .season-card:hover{border-color:#C7D3FF}
+    .season-row{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:#5B6472}
+    .season-title{color:#17202A;font-weight:700;display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .season-track{height:6px;border-radius:999px;background:#fff;margin:7px 0;overflow:hidden}
+    .season-fill{height:100%;border-radius:999px;background:#FF8A00;transition:width .4s}
+    .dept-orphan-btn{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:#fff;border:1px solid #fcd34d;font-weight:700;color:#92400e}
+    .cfg-tabs{display:flex;gap:4px;border-bottom:1px solid #E6ECE8;margin:-4px 0 18px;overflow-x:auto;scrollbar-width:none}
+    .cfg-tabs::-webkit-scrollbar{display:none}
+    .cfg-tab{display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:13.5px;font-weight:700;color:#6B7C72;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;background:none}
+    .cfg-tab:hover{color:#1E2E25}
+    .cfg-tab.active{color:#2F6B4B;border-bottom-color:#3E7C5A}
+    .cfg-panel{display:none}.cfg-panel.active{display:block}
+    .season-st{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+    .dz-hero{background:#fff;border:1px solid #E6E8EC;border-radius:20px;padding:18px 20px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;box-shadow:0 2px 10px rgba(23,32,42,.04)}
+    .dz-face{width:84px;height:84px;border-radius:50%;background:#E9EEFF;display:flex;align-items:center;justify-content:center;font-size:48px;flex-shrink:0;animation:dzBob 2.6s ease-in-out infinite}
+    @keyframes dzBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+    .dz-hero-text{flex:1;min-width:220px}
+    .dz-context{font-size:12px;color:#6B7280;font-weight:600}
+    .dz-headline{font-size:24px;font-weight:800;line-height:1.2;color:#17202A;margin-top:2px}
+    .dz-headline em{font-style:normal;color:#2451F5}
+    .dz-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+    .dz-num{background:#F5F7FB;border-radius:10px;padding:5px 10px;font-size:12.5px;color:#5B6472;font-weight:600}
+    .dz-num b{color:#17202A;font-weight:800}
+    .dz-level{margin-left:auto;background:#FFF5E8;border-radius:16px;padding:12px 14px;min-width:210px}
+    .dz-level-lbl{font-size:11.5px;color:#8A4B00;font-weight:700}
+    .dz-level-name{font-size:18px;font-weight:800;color:#17202A;margin-top:1px}
+    .dz-level-track{height:10px;border-radius:999px;background:#fff;overflow:hidden;margin:7px 0 5px}
+    .dz-level-track div{height:100%;border-radius:999px;background:#FF8A00;transition:width .6s}
+    .dz-level-sub{font-size:11.5px;color:#8A4B00;font-weight:600}
+    .dz-title{font-size:15px;font-weight:800;color:#17202A;margin:18px 4px 10px}
+    .dz-sensos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .dz-senso{background:#fff;border:1px solid #E6E8EC;border-radius:16px;padding:14px}
+    .dz-senso-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#3B4350}
+    .dz-senso-ic{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center}
+    .dz-senso-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+    .dz-senso-val{font-size:28px;font-weight:800;color:#17202A;letter-spacing:-.5px}
+    .dz-senso-emoji{font-size:30px;line-height:1}
+    .dz-bar{height:8px;border-radius:999px;background:#EEF0F3;margin-top:10px;overflow:hidden}
+    .dz-bar div{height:100%;border-radius:999px;transition:width .6s}
+    .dz-chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px}
+    .dz-tip{margin-top:14px;background:#fff;border:1px solid #E6E8EC;border-left:5px solid #FF8A00;padding:12px 16px;display:flex;gap:12px;align-items:center}
+    .dz-tip-ic{font-size:26px}
+    .dz-tip-t{font-weight:800;font-size:13.5px;color:#17202A}
+    .dz-tip-x{font-size:13px;color:#3B4350;margin-top:1px}
+    .dz-tip-x b{font-weight:800}
+    .dz-card{background:#fff;border:1px solid #E6E8EC;border-radius:18px;padding:16px 18px;margin-top:14px}
+    .dz-chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    .dz-chart-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .dz-chart-sub{font-size:12px;color:#6B7280;margin:2px 4px 0}
+    .dz-seg{display:flex;background:#F5F7FB;border-radius:999px;padding:3px}
+    .dz-seg button{border:none;background:none;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;color:#6B7280;cursor:pointer}
+    .dz-seg button.active{background:#fff;color:#17202A;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+    .dz-chart-wrap{position:relative;margin-top:8px}
+    .dz-tt{position:absolute;pointer-events:none;background:#17202A;color:#fff;border-radius:10px;padding:7px 10px;font-size:12px;line-height:1.45;white-space:nowrap;transform:translate(-50%,-115%);opacity:0;transition:opacity .15s;z-index:5}
+    .dz-pt{cursor:pointer}
+    .dz-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#6B7280;margin-top:6px}
+    .dz-legend span{display:inline-flex;align-items:center;gap:5px}
+    .dz-legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+    .dz-low{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+    .dz-mini{background:#fff;border:1px solid #E6E8EC;border-radius:14px;padding:12px 14px}
+    .dz-mini p{font-size:12px;color:#6B7280;font-weight:600}
+    .dz-mini span{display:block;font-size:19px;font-weight:800;color:#17202A;margin-top:2px}
+    @media(max-width:1100px){.dz-sensos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:640px){.dz-hero{padding:14px;gap:12px}.dz-face{width:64px;height:64px;font-size:36px}.dz-headline{font-size:20px}.dz-level{margin-left:0;width:100%}.dz-senso-val{font-size:24px}.dz-low{grid-template-columns:1fr 1fr 1fr;gap:8px}.dz-mini{padding:10px}.dz-mini span{font-size:15px}}
+    .nav-section{font-size:10.5px;font-weight:700;letter-spacing:.8px;color:#8A919C;margin:14px 22px 4px}
     @media(max-width:480px){.nav-link{gap:8px;padding:6px 10px;font-size:11px;height:34px;margin:2px 4px}}
-    .nav-link:hover{color:#fff;background:#245641}
-    .nav-link.active{color:#fff;background:#184D3A;border-left-color:#58D68D;font-weight:600}
+    .nav-link:hover{color:#17202A;background:#F5F7FB}
+    .nav-link.active{color:#2451F5;background:#E9EEFF;border-color:#E9EEFF;font-weight:700}
     .tab-content{display:none}
     .tab-content.active{display:block}
     .kpi-card{background:#fff;border:1px solid #E6ECE8;border-radius:14px;padding:20px;box-shadow:0 4px 20px rgba(15,45,34,0.06);transition:transform .2s,box-shadow .2s}
@@ -70,9 +134,22 @@
     .response-btn.sel-atende{background:#dcfce7;border-color:#16a34a;color:#16a34a}
     .response-btn.sel-parcial{background:#fef9c3;border-color:#ca8a04;color:#ca8a04}
     .response-btn.sel-nao{background:#fee2e2;border-color:#dc2626;color:#dc2626}
+    .score-slider{-webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:999px;outline:none;margin:6px 0 0;cursor:pointer;background:#e5e7eb}
+    .score-slider::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--thumb,#2F855A);cursor:grab;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+    .score-slider::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--thumb,#2F855A);cursor:grab}
+    .score-wrap.untouched .score-slider::-webkit-slider-thumb{border-color:#9ca3af;background:#f3f4f6}
+    .score-wrap.untouched .score-slider::-moz-range-thumb{border-color:#9ca3af;background:#f3f4f6}
+    .score-ticks{display:flex;justify-content:space-between;font-size:10.5px;color:#9ca3af;margin-top:4px;user-select:none}
+    .score-ticks span{cursor:pointer;padding:2px 0}
+    .score-ticks span:hover{color:#2F855A}
+    .score-pct{font-size:20px;font-weight:800;min-width:52px;text-align:center;color:#9ca3af}
+    .score-step{width:26px;height:26px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-weight:700;color:#374151;line-height:1}
+    .score-step:hover{background:#f3f4f6}
+    .ambiente-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:#E1F5EE;color:#1B4332;border:1px solid #9FE1CB;vertical-align:middle}
+    .score-chip{font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px;background:#f3f4f6;color:#6b7280;white-space:nowrap}
     .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;align-items:center;justify-content:center;padding:1rem;overflow-y:auto}
     .modal-overlay.show{display:flex}
-    @media(max-width:1023px){.sidebar{position:fixed;transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}}
+    @media(max-width:1023px){.sidebar{position:fixed;width:264px;max-width:85vw;transform:translateX(-100%)}.sidebar.open{transform:translateX(0);box-shadow:8px 0 30px rgba(15,45,34,.18)}.sidebar .nav-link{gap:11px;padding:8px 12px;font-size:14px;height:40px;margin:2px 10px}}
     @media print{.no-print{display:none!important}.sidebar{display:none!important}.main-content{overflow:visible}}
 
     /* ===== SELOS ===== */
@@ -80,6 +157,7 @@
     .selos-progress-track{background:rgba(255,255,255,.15);border-radius:999px;height:10px;overflow:hidden;margin:10px 0}
     .selos-progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#2D6A4F,#58D68D);transition:width .5s ease}
     .selos-level-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 14px;font-weight:700;font-size:13px}
+    .selo-gif{width:62%;height:62%;object-fit:contain;display:block}
     .selo-category-block{margin-top:22px}
     .selo-category-head{display:flex;align-items:center;justify-content:between;gap:10px;margin-bottom:10px}
     .selo-category-title{font-weight:800;font-size:15px;color:#1f2937;display:flex;align-items:center;gap:8px}
@@ -129,13 +207,13 @@
     .profile-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;background:#eef2ff;color:#4f46e5}
 
     /* ===== SIDEBAR USER CARD ===== */
-    .sidebar-user-card{position:relative;margin:8px;padding:10px;border-radius:12px;background:#173629;display:flex;align-items:center;gap:10px;cursor:pointer;flex-shrink:0}
-    .sidebar-user-card:hover{background:#245641}
-    .sidebar-user-avatar{width:38px;height:38px;border-radius:50%;flex-shrink:0;background:#1B4332;color:#58D68D;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:800;font-size:14px}
+    .sidebar-user-card{position:relative;margin:10px;padding:10px;border-radius:12px;background:#F5F7FB;border:1px solid #E6E8EC;display:flex;align-items:center;gap:10px;cursor:pointer;flex-shrink:0}
+    .sidebar-user-card:hover{background:#EEF1F7}
+    .sidebar-user-avatar{width:38px;height:38px;border-radius:50%;flex-shrink:0;background:#E9EEFF;color:#2451F5;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:800;font-size:14px}
     .sidebar-user-avatar img{width:100%;height:100%;object-fit:cover}
-    .sidebar-user-name{color:#fff;font-weight:700;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-user-role{color:rgba(255,255,255,.55);font-size:11px;line-height:1.2}
-    .sidebar-user-caret{color:rgba(255,255,255,.5);transition:transform .15s}
+    .sidebar-user-name{color:#17202A;font-weight:700;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-user-role{color:#6B7280;font-size:11px;line-height:1.2}
+    .sidebar-user-caret{color:#8A919C;transition:transform .15s}
     .sidebar-user-card.open .sidebar-user-caret{transform:rotate(180deg)}
     .sidebar-user-menu{display:none;position:absolute;bottom:calc(100% + 6px);left:8px;right:8px;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow:hidden;z-index:20}
     .sidebar-user-card.open .sidebar-user-menu{display:block}
@@ -144,9 +222,9 @@
 
     /* ===== HEADER PILLS ===== */
     .header-pill-select{border:1px solid #e5e7eb;border-radius:999px;padding:9px 16px;font-size:12.5px;font-weight:700;background:#fff;color:#374151;outline:none;cursor:pointer}
-    .header-pill-select:focus{box-shadow:0 0 0 3px rgba(22,163,74,.12);border-color:#16a34a}
-    .header-pdf-btn{display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:10px;background:#10261D;color:#fff;font-size:12.5px;font-weight:700;border:none;cursor:pointer;transition:background .15s}
-    .header-pdf-btn:hover{background:#245641}
+    .header-pill-select:focus{box-shadow:0 0 0 3px rgba(36,81,245,.12);border-color:#2451F5}
+    .header-pdf-btn{display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:10px;background:#2451F5;color:#fff;font-size:12.5px;font-weight:700;border:none;cursor:pointer;transition:background .15s}
+    .header-pdf-btn:hover{background:#1B3FD1}
 
     /* ===== HERO / NÍVEL ===== */
     .hero-trophy-wrap{position:relative;width:120px;height:120px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
@@ -293,18 +371,28 @@
 <body class="w-full">
   <div class="app-wrapper">
     <aside id="sidebar" class="sidebar no-print">
-      <div class="sidebar-logo-area">
-        <div class="brand-name">MISSÃO SIMPLIFICAR<span class="brand-sub">SEMANA ODS NA PRÁTICA · EM APOIO AO ODS 12 E AO ODS 8</span></div>
+      <a id="sidebar-logo-link" class="sidebar-logo-area" href="#" title="Ir para o Dashboard" aria-label="Missão Simplificar · ir para o Dashboard">
+        <img id="sidebar-logo-img" class="sidebar-logo-img" src="/static/img/logo-missao-simplificar.png" alt="Missão Simplificar · Royal Cargo Brasil · em contribuição aos ODS 8 e 12">
+        <span id="sidebar-logo-text" class="hidden" style="display:none;align-items:center;gap:10px">
+          <span class="sidebar-logo-icon"><i data-lucide="crown" class="w-5 h-5"></i></span>
+          <span class="brand-name">Missão Simplificar<span class="brand-sub">Semana ODS na Prática</span></span>
+        </span>
+      </a>
+      <div id="season-card" class="season-card" title="Ir para o Ranking">
+        <div class="season-row"><span class="season-title"><i data-lucide="flag" class="w-3.5 h-3.5" style="color:#FF8A00"></i><span id="season-card-name">Temporada</span></span><span id="season-card-days" style="white-space:nowrap">—</span></div>
+        <div class="season-track"><div id="season-card-fill" class="season-fill" style="width:0%"></div></div>
+        <div class="season-row"><span id="season-card-count">— setores verificados</span><span id="season-card-pct" style="color:#C2410C;font-weight:700">0%</span></div>
       </div>
       <nav class="flex-1 py-1">
         <div class="nav-link active" data-nav="dashboard"><i data-lucide="layout-dashboard" class="w-5 h-5" style="flex-shrink:0"></i><span>Dashboard</span></div>
         <div class="nav-link" data-nav="ranking"><i data-lucide="trophy" class="w-5 h-5" style="flex-shrink:0"></i><span>Ranking</span></div>
         <div class="nav-link" data-nav="auditoria"><i data-lucide="clipboard-check" class="w-5 h-5" style="flex-shrink:0"></i><span>Nova Verificação</span></div>
         <div class="nav-link" data-nav="relatorios"><i data-lucide="file-text" class="w-5 h-5" style="flex-shrink:0"></i><span>Relatórios</span></div>
-        <div class="nav-link" data-nav="departamentos"><i data-lucide="building-2" class="w-5 h-5" style="flex-shrink:0"></i><span>Departamentos</span></div>
-        <div class="nav-link" data-nav="criterios"><i data-lucide="list-checks" class="w-5 h-5" style="flex-shrink:0"></i><span>Critérios</span></div>
         <div class="nav-link" data-nav="selos"><i data-lucide="award" class="w-5 h-5" style="flex-shrink:0"></i><span>Coleção de Selos</span></div>
         <div class="nav-link" data-nav="manual"><i data-lucide="book-open" class="w-5 h-5" style="flex-shrink:0"></i><span>Manual do Jogo</span></div>
+        <div class="nav-section">ADMINISTRAÇÃO</div>
+        <div class="nav-link" data-nav="departamentos"><i data-lucide="building-2" class="w-5 h-5" style="flex-shrink:0"></i><span>Departamentos</span></div>
+        <div class="nav-link" data-nav="criterios"><i data-lucide="list-checks" class="w-5 h-5" style="flex-shrink:0"></i><span>Critérios</span></div>
         <div class="nav-link" data-nav="configuracoes"><i data-lucide="settings" class="w-5 h-5" style="flex-shrink:0"></i><span>Configurações</span></div>
       </nav>
       <div id="sidebar-user-card" class="sidebar-user-card">
@@ -338,112 +426,48 @@
       <div class="main-content">
         <!-- DASHBOARD -->
         <div id="tab-dashboard" class="tab-content active">
-          <div class="hero-section mb-3">
-            <div class="hero-content flex items-center justify-between gap-4 flex-wrap">
-              <div class="min-w-0 flex-1">
-                <h2 id="hero-title" class="text-white font-extrabold leading-tight text-lg sm:text-2xl">Como está meu setor?</h2>
-                <p id="hero-subtitle" class="text-white/80 mt-2 text-xs sm:text-sm">Acompanhe o desempenho do seu setor e evolua todos os dias.</p>
+          <div class="dz-hero">
+            <div id="dz-face" class="dz-face">🙂</div>
+            <div class="dz-hero-text">
+              <p id="dz-context" class="dz-context">—</p>
+              <h2 id="dz-headline" class="dz-headline">Carregando…</h2>
+              <div class="dz-chips">
+                <span class="dz-num">Média geral <b id="dz-avg">—</b></span>
+                <span class="dz-num">Escritório <b id="dash-office-avg">—</b></span>
+                <span class="dz-num">Área comum <b id="dash-common-avg">—</b></span>
               </div>
-              <div class="hero-trophy-wrap">
-                <span class="hero-sparkle" style="top:6px;left:10px;animation-delay:.2s">✨</span>
-                <span class="hero-sparkle" style="bottom:10px;right:6px;animation-delay:.9s">⭐</span>
-                <span class="hero-sparkle" style="top:20px;right:0;animation-delay:1.4s">✨</span>
-                <span class="hero-trophy-emoji">🏆</span>
-              </div>
-              <div class="hero-level-card">
-                <p class="hero-level-label">NÍVEL ATUAL</p>
-                <div class="hero-level-name"><span id="hero-level-icon">🥇</span><span id="hero-level-label-text">OURO</span></div>
-                <div class="hero-xp-track"><div id="hero-xp-fill" class="hero-xp-fill" style="width:0%"></div></div>
-                <p id="hero-xp-label" class="hero-xp-label">0 / 0 XP</p>
-                <p id="hero-next-level" class="hero-next-level"><i data-lucide="gem" class="w-3.5 h-3.5"></i><span>Próximo nível: —</span></p>
-              </div>
+            </div>
+            <div class="dz-level">
+              <p class="dz-level-lbl">Nível atual</p>
+              <p class="dz-level-name"><span id="hero-level-icon">🥉</span> <span id="hero-level-label-text">Bronze</span></p>
+              <div class="dz-level-track"><div id="hero-xp-fill" style="width:0%"></div></div>
+              <p id="hero-xp-label" class="dz-level-sub">0 / 0 XP</p>
+              <p id="hero-next-level" class="dz-level-sub">—</p>
             </div>
           </div>
-          <div class="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-3">
-            <div class="space-y-3" id="kpi-container">
-              <div class="kpi-card" data-pillar="Utilização">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center flex-shrink-0"><i data-lucide="layout-grid" class="w-4 h-4 text-amber-600"></i></div>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-gray-700 text-sm">Utilização</p>
-                    <div class="flex items-baseline gap-1 mt-0.5"><span class="kpi-value font-extrabold text-2xl">0</span><span class="text-gray-400 text-xs">%</span></div>
-                    <div class="w-full bg-gray-100 rounded-full h-1.5 mt-1.5 overflow-hidden"><div class="kpi-bar h-full rounded-full" style="width:0%;background:#eab308"></div></div>
-                  </div>
-                  <div class="flex flex-col items-center gap-0.5 flex-shrink-0"><span class="emoji text-lg">😐</span><span class="classification text-[8px] font-bold uppercase text-gray-600"></span></div>
-                </div>
-              </div>
-              <div class="kpi-card" data-pillar="Limpeza">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-lg bg-cyan-50 flex items-center justify-center flex-shrink-0"><i data-lucide="sparkles" class="w-4 h-4 text-cyan-600"></i></div>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-gray-700 text-sm">Limpeza</p>
-                    <div class="flex items-baseline gap-1 mt-0.5"><span class="kpi-value font-extrabold text-2xl">0</span><span class="text-gray-400 text-xs">%</span></div>
-                    <div class="w-full bg-gray-100 rounded-full h-1.5 mt-1.5 overflow-hidden"><div class="kpi-bar h-full rounded-full" style="width:0%;background:#06b6d4"></div></div>
-                  </div>
-                  <div class="flex flex-col items-center gap-0.5 flex-shrink-0"><span class="emoji text-lg">😐</span><span class="classification text-[8px] font-bold uppercase text-gray-600"></span></div>
-                </div>
-              </div>
-              <div class="kpi-card" data-pillar="Padronização">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center flex-shrink-0"><i data-lucide="clipboard-check" class="w-4 h-4 text-rose-500"></i></div>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-gray-700 text-sm">Padronização</p>
-                    <div class="flex items-baseline gap-1 mt-0.5"><span class="kpi-value font-extrabold text-2xl">0</span><span class="text-gray-400 text-xs">%</span></div>
-                    <div class="w-full bg-gray-100 rounded-full h-1.5 mt-1.5 overflow-hidden"><div class="kpi-bar h-full rounded-full" style="width:0%;background:#f43f5e"></div></div>
-                  </div>
-                  <div class="flex flex-col items-center gap-0.5 flex-shrink-0"><span class="emoji text-lg">😐</span><span class="classification text-[8px] font-bold uppercase text-gray-600"></span></div>
-                </div>
-              </div>
-              <div class="kpi-card" data-pillar="Disciplina">
-                <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center flex-shrink-0"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i></div>
-                  <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-gray-700 text-sm">Disciplina</p>
-                    <div class="flex items-baseline gap-1 mt-0.5"><span class="kpi-value font-extrabold text-2xl">0</span><span class="text-gray-400 text-xs">%</span></div>
-                    <div class="w-full bg-gray-100 rounded-full h-1.5 mt-1.5 overflow-hidden"><div class="kpi-bar h-full rounded-full" style="width:0%;background:#10b981"></div></div>
-                  </div>
-                  <div class="flex flex-col items-center gap-0.5 flex-shrink-0"><span class="emoji text-lg">😐</span><span class="classification text-[8px] font-bold uppercase text-gray-600"></span></div>
-                </div>
-              </div>
-              <footer class="rounded-xl p-3 border border-gray-100">
-                <div class="flex flex-wrap gap-x-3 gap-y-1.5 text-sm text-gray-600">
-                  <div class="flex items-center gap-1.5"><span>😀</span><span><strong class="text-green-600">ÓTIMO</strong> 95–100%</span></div>
-                  <div class="flex items-center gap-1.5"><span>🙂</span><span><strong class="text-blue-600">BOM</strong> 80–94%</span></div>
-                  <div class="flex items-center gap-1.5"><span>😐</span><span><strong class="text-yellow-500">REGULAR</strong> 60–79%</span></div>
-                  <div class="flex items-center gap-1.5"><span>☹️</span><span><strong class="text-red-500">RUIM</strong> 0–59%</span></div>
-                </div>
-              </footer>
-            </div>
-            <div class="flex flex-col gap-3">
-              <div class="kpi-card flex flex-col items-center py-5">
-                <h2 id="avg-title" class="text-[10px] font-bold uppercase tracking-widest text-gray-600 mb-3">Média Geral</h2>
-                <div class="relative w-20 h-20 sm:w-24 sm:h-24 mb-3">
-                  <svg viewbox="0 0 120 120" class="w-full h-full -rotate-90"><circle cx="60" cy="60" r="50" fill="none" stroke="#f3f4f6" stroke-width="14"/><circle id="donut-progress" cx="60" cy="60" r="50" fill="none" stroke="#eab308" stroke-width="14" stroke-linecap="round" class="donut-ring" stroke-dasharray="0 314"/></svg>
-                  <div class="absolute inset-0 flex items-center justify-center"><span id="donut-value" class="text-xs sm:text-base font-extrabold text-gray-800">0%</span></div>
-                </div>
-                <div id="sector-perf-pill" class="flex items-center gap-1.5 text-xs font-extrabold"><span id="sector-emoji" class="text-sm">😐</span><span id="sector-text">—</span><span class="text-gray-400 font-bold">DESEMPENHO</span></div>
-              </div>
-              <div class="kpi-card py-4 flex items-center gap-3">
-                <div class="icon-chip bg-blue-50"><i data-lucide="building-2" class="w-4 h-4 text-blue-600"></i></div>
-                <div class="min-w-0 flex-1"><p class="text-[9px] font-bold uppercase tracking-widest text-gray-500">Escritório</p><span id="dash-office-avg" class="font-extrabold text-lg">0%</span></div>
-              </div>
-              <div class="kpi-card py-4 flex items-center gap-3">
-                <div class="icon-chip bg-amber-50"><i data-lucide="users" class="w-4 h-4 text-amber-600"></i></div>
-                <div class="min-w-0 flex-1"><p class="text-[9px] font-bold uppercase tracking-widest text-gray-500">Área Comum</p><span id="dash-common-avg" class="font-extrabold text-lg">0%</span></div>
-              </div>
-              <div class="kpi-card py-4 flex items-center gap-3">
-                <div class="icon-chip bg-yellow-50"><i data-lucide="trophy" class="w-4 h-4 text-yellow-600"></i></div>
-                <div class="min-w-0 flex-1"><p id="sector-class-label" class="text-[9px] font-bold uppercase tracking-widest text-gray-500">Classificação</p><div class="flex items-center gap-1.5"><span id="sector-emoji-2" class="text-sm">😐</span><span id="sector-text-2" class="font-extrabold text-sm">—</span></div></div>
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div class="kpi-card text-center py-3"><p class="text-[9px] font-bold uppercase tracking-widest text-gray-500 mb-1">Verificações</p><span id="dash-audit-count" class="font-extrabold text-lg">0</span></div>
-                <div class="kpi-card text-center py-3"><p class="text-[9px] font-bold uppercase tracking-widest text-gray-500 mb-1">Última Verificação</p><span id="dash-last-audit" class="font-bold text-xs text-gray-700">—</span></div>
-              </div>
-              <div class="evo-card">
-                <p class="evo-title">Evolução Geral</p>
-                <div id="evo-chart-wrap"></div>
+
+          <h3 class="dz-title">Como está cada senso</h3>
+          <div id="kpi-container" class="dz-sensos"></div>
+
+          <div id="dz-tip" class="dz-tip"><span class="dz-tip-ic">💡</span><div><p class="dz-tip-t">Próximo passo</p><p id="dz-tip-text" class="dz-tip-x">—</p></div></div>
+
+          <div class="dz-card">
+            <div class="dz-chart-head">
+              <h3 class="dz-title" style="margin:0">📈 Como vocês evoluíram</h3>
+              <div class="dz-chart-tools">
+                <span id="dz-gain" class="dz-chip hidden"></span>
+                <div class="dz-seg" role="tablist"><button type="button" class="active" data-evo="geral">Geral</button><button type="button" data-evo="senso">Por senso</button></div>
               </div>
             </div>
+            <p id="dz-chart-sub" class="dz-chart-sub">—</p>
+            <div id="evo-chart-wrap" class="dz-chart-wrap"></div>
+            <div id="dz-legend" class="dz-legend"></div>
+          </div>
+
+          <div class="dz-low">
+            <div class="dz-mini"><p>🏆 Classificação</p><span id="sector-text-2">—</span></div>
+            <div class="dz-mini"><p>📋 Verificações</p><span id="dash-audit-count">0</span></div>
+            <div class="dz-mini"><p>📅 Última verificação</p><span id="dash-last-audit">—</span></div>
           </div>
         </div>
         <!-- RANKING -->
@@ -456,7 +480,7 @@
             <div class="overflow-x-auto">
               <table class="w-full">
                 <thead>
-                  <tr class="bg-emerald-50 border-b-2 border-emerald-200">
+                  <tr style="background:#F5F7FB;border-bottom:2px solid #E6E8EC">
                     <th class="p-3 text-left text-xs font-bold uppercase text-gray-700">Posição</th>
                     <th class="p-3 text-left text-xs font-bold uppercase text-gray-700">Departamento</th>
                     <th class="p-3 text-center text-xs font-bold uppercase text-gray-700">Média</th>
@@ -565,7 +589,7 @@
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-sm">
-                <thead><tr class="bg-gray-50 text-left"><th class="p-2">Tipo</th><th class="p-2">Senso</th><th class="p-2">Item</th><th class="p-2">Pergunta</th><th class="p-2">Critério</th><th class="p-2 w-14">Ativo</th><th class="p-2 w-20">Ações</th></tr></thead>
+                <thead><tr class="bg-gray-50 text-left"><th class="p-2">Tipo</th><th class="p-2">Senso</th><th class="p-2">Ambiente</th><th class="p-2">Item</th><th class="p-2">Pergunta</th><th class="p-2">Critério</th><th class="p-2 w-14">Ativo</th><th class="p-2 w-20">Ações</th></tr></thead>
                 <tbody id="criteria-table"></tbody>
               </table>
             </div>
@@ -653,22 +677,22 @@
               <div class="manual-section-num">02</div>
               <div><div class="manual-section-title">Sistema de Pontuação</div><div class="manual-section-sub">Como cada critério é avaliado</div></div>
             </div>
-            <p class="manual-prose">Durante a verificação, cada item do checklist recebe uma destas três respostas:</p>
+            <p class="manual-prose">Durante a verificação, cada item do checklist é avaliado numa barra de 0% a 100%, arrastando até o percentual que representa o quanto o item atende ao critério (pode ser qualquer valor, como 43%). A nota de cada senso é a média desses percentuais. Conforme o valor, o item se enquadra numa destas faixas:</p>
             <div class="manual-score-grid">
               <div class="manual-score-card atende">
                 <div class="manual-score-icon">✅</div>
                 <div class="manual-score-title">ATENDE</div>
-                <div class="manual-score-desc">O item está 100% de acordo com o critério. Vale nota cheia (100 pontos).</div>
+                <div class="manual-score-desc">De 80% a 100%. O item está de acordo com o critério, no máximo com pequenos detalhes. É a faixa que conta para os selos que exigem "Atende".</div>
               </div>
               <div class="manual-score-card parcial">
                 <div class="manual-score-icon">🟡</div>
                 <div class="manual-score-title">PARCIAL</div>
-                <div class="manual-score-desc">O item está quase certo, mas tem algum detalhe fora do padrão. Vale metade da nota (50 pontos).</div>
+                <div class="manual-score-desc">De 40% a 79%. O item está parcialmente de acordo, com pontos fora do padrão a corrigir.</div>
               </div>
               <div class="manual-score-card nao">
                 <div class="manual-score-icon">❌</div>
                 <div class="manual-score-title">NÃO ATENDE</div>
-                <div class="manual-score-desc">O item não cumpre o critério estabelecido. Não pontua (0 pontos).</div>
+                <div class="manual-score-desc">De 0% a 39%. O item não cumpre o critério estabelecido.</div>
               </div>
             </div>
           </section>
@@ -867,24 +891,25 @@
 
             <div class="manual-compare" style="margin-bottom:18px">
               <div class="manual-compare-col ok">
-                <div class="manual-compare-head" style="color:#1f2937">🌟 Tire 100% em um senso</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Se numa verificação seu setor bater 100% em Utilização, Limpeza, Padronização ou Disciplina, vocês ganham o selo <strong>"Mestre"</strong> daquele senso na hora.</p>
+                <div class="manual-compare-head" style="color:#1f2937">🌟 Suba os degraus de cada senso</div>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Cada senso (Utilização, Limpeza, Padronização e Disciplina) tem três selos: <strong>Em Dia</strong> com 80% ou mais, <strong>Mestre</strong> com 95% ou mais e <strong>Absoluto</strong> com 95% ou mais em 3 verificações.</p>
               </div>
               <div class="manual-compare-col bad" style="background:#eff6ff;border-color:#bfdbfe">
-                <div class="manual-compare-head" style="color:#1f2937">🎯 Capriche nos detalhes</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Selos como <strong>Mesa Exemplar</strong>, <strong>Banheiro Exemplar</strong> e <strong>Copa Modelo</strong> exigem que todos os itens daquele assunto estejam "Atende" na mesma verificação.</p>
+                <div class="manual-compare-head" style="color:#1f2937">🎯 Capriche em todos os itens</div>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6"><strong>Tudo em Ordem</strong>: nenhum item abaixo de 60% em 2 verificações seguidas. <strong>Nota Máxima</strong>: todos os itens com 90% ou mais na mesma verificação.</p>
               </div>
             </div>
             <div class="manual-compare" style="margin-bottom:18px">
               <div class="manual-compare-col ok" style="background:#fefce8;border-color:#fef08a">
                 <div class="manual-compare-head" style="color:#1f2937">🔥 Mantenha a régua alta</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">3 verificações seguidas com 90%+ → <strong>Consistência</strong>. Grande evolução desde a primeira verificação → <strong>Melhor Evolução</strong>. Tirou 100% de nota geral → <strong>Verificação Perfeita</strong>.</p>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6"><strong>Consistência</strong>: 90% ou mais em 4 verificações seguidas. <strong>Virada</strong>: sair de menos de 70% para 90% ou mais na verificação seguinte. <strong>Melhor Evolução</strong>: subir 20 pontos na temporada e terminar com 85% ou mais. <strong>Verificação Perfeita</strong>: 98% ou mais de média geral. <strong>Uma Verdadeira Equipe</strong>: os 4 sensos sobem juntos em relação à verificação anterior — sinal de que todo o setor colaborou.</p>
               </div>
               <div class="manual-compare-col ok" style="background:#fdf1e7;border-color:#f3d5b5">
                 <div class="manual-compare-head" style="color:#1f2937">🏆 Seja o melhor</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Se o seu departamento ficar em 1º lugar no ranking geral, ganha o selo <strong>Campeão da Temporada</strong>. Desbloqueie todos os outros selos e ganhe o mais raro de todos: <strong>Lenda do Missão Simplificar</strong>.</p>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Termine a temporada em 1º lugar no ranking e ganhe o selo <strong>Campeão da Temporada</strong>. Desbloqueie todos os outros selos e ganhe o mais raro de todos: <strong>Lenda do Missão Simplificar</strong>.</p>
               </div>
             </div>
+            <p class="manual-prose" style="margin-bottom:18px">Os selos contam só as verificações de <strong>Escritório</strong>, então todos os setores disputam exatamente os mesmos 21 selos. Eles saem das notas de cada verificação: mudar o checklist não tira selos já conquistados.</p>
 
             <div class="manual-badges-recap">
               <p style="font-weight:900;font-size:14px;color:#92400e;margin-bottom:4px">💎 Repetindo, o selo evolui!</p>
@@ -929,30 +954,39 @@
         <div id="tab-configuracoes" class="tab-content">
           <div class="kpi-card">
             <h2 class="text-xl font-bold text-gray-800 mb-4">Configurações do Sistema</h2>
+            <div class="cfg-tabs" role="tablist">
+              <button type="button" class="cfg-tab active" data-cfg="classificacao"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i>Classificação</button>
+              <button type="button" class="cfg-tab" data-cfg="link"><i data-lucide="link" class="w-4 h-4"></i>Link público</button>
+              <button type="button" class="cfg-tab" data-cfg="pdf"><i data-lucide="file-text" class="w-4 h-4"></i>PDF</button>
+              <button type="button" class="cfg-tab" data-cfg="usuarios"><i data-lucide="users" class="w-4 h-4"></i>Usuários</button>
+              <button type="button" class="cfg-tab hidden" data-cfg="empresas" id="cfg-tab-empresas"><i data-lucide="building-2" class="w-4 h-4"></i>Empresas</button>
+              <button type="button" class="cfg-tab" data-cfg="log"><i data-lucide="history" class="w-4 h-4"></i>Log de alterações</button>
+              <button type="button" class="cfg-tab" data-cfg="temporadas"><i data-lucide="flag" class="w-4 h-4"></i>Temporadas</button>
+            </div>
             <div class="space-y-6">
-              <fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2">Classificação</legend>
+              <div class="cfg-panel active" data-cfg-panel="classificacao"><fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2">Classificação</legend>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div><label class="block text-xs font-semibold text-gray-600 mb-1">Ótimo (mín %)</label><input id="cfg-otimo" type="number" class="w-full border rounded-lg px-3 py-2 text-sm" value="95"></div>
                   <div><label class="block text-xs font-semibold text-gray-600 mb-1">Bom (mín %)</label><input id="cfg-bom" type="number" class="w-full border rounded-lg px-3 py-2 text-sm" value="80"></div>
                   <div><label class="block text-xs font-semibold text-gray-600 mb-1">Regular (mín %)</label><input id="cfg-regular" type="number" class="w-full border rounded-lg px-3 py-2 text-sm" value="60"></div>
                   <div><label class="block text-xs font-semibold text-gray-600 mb-1">Ruim (abaixo de)</label><input id="cfg-ruim" type="number" class="w-full border rounded-lg px-3 py-2 text-sm" value="60" disabled></div>
                 </div>
-              </fieldset>
-              <fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">🔗 Link Público</legend>
+              </fieldset></div>
+              <div class="cfg-panel" data-cfg-panel="link"><fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">🔗 Link Público</legend>
                 <p class="text-xs text-gray-500 mb-3">Compartilhe este link com qualquer pessoa da empresa — <strong>não precisa fazer login</strong>. Dá acesso somente ao Ranking, à Coleção de Selos e ao Manual do Jogo (sem dados sensíveis, fotos ou observações internas).</p>
                 <div class="flex flex-col sm:flex-row gap-2">
                   <input id="public-link-input" readonly class="w-full border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700" value="">
                   <button type="button" id="copy-public-link-btn" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 flex items-center gap-2 flex-shrink-0"><i data-lucide="copy" class="w-4 h-4"></i> Copiar Link</button>
                 </div>
                 <p id="copy-public-link-msg" class="text-xs text-green-600 mt-2 hidden">✓ Link copiado!</p>
-              </fieldset>
-              <fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2">PDF</legend>
+              </fieldset></div>
+              <div class="cfg-panel" data-cfg-panel="pdf"><fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2">PDF</legend>
                 <div class="space-y-2">
                   <label class="flex items-center gap-2 text-sm"><input id="cfg-pdf-fotos" type="checkbox" checked> Exibir fotos no PDF</label>
                   <label class="flex items-center gap-2 text-sm"><input id="cfg-pdf-obs" type="checkbox" checked> Exibir observações no PDF</label>
                 </div>
-              </fieldset>
-              <fieldset id="users-fieldset" class="border rounded-lg p-4 hidden">
+              </fieldset></div>
+              <div class="cfg-panel" data-cfg-panel="usuarios"><fieldset id="users-fieldset" class="border rounded-lg p-4 hidden">
                 <legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">👥 Usuários</legend>
                 <div class="flex justify-end mb-3">
                   <button type="button" id="add-user-btn" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4"></i> Novo usuário</button>
@@ -964,12 +998,32 @@
                   </table>
                 </div>
                 <p id="users-empty" class="text-gray-400 text-sm text-center py-6 hidden">Nenhum usuário cadastrado.</p>
-              </fieldset>
-              <fieldset id="users-forbidden" class="border rounded-lg p-4 bg-gray-50 hidden">
+              </fieldset><fieldset id="users-forbidden" class="border rounded-lg p-4 bg-gray-50 hidden">
                 <legend class="text-sm font-bold text-gray-700 px-2">👥 Usuários</legend>
                 <p class="text-sm text-gray-500">Apenas administradores podem gerenciar usuários.</p>
-              </fieldset>
-              <fieldset id="activity-log-fieldset" class="border rounded-lg p-4 hidden">
+              </fieldset></div>
+              <div class="cfg-panel" data-cfg-panel="empresas">
+                <fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">🏢 Empresas</legend>
+                  <p class="text-xs text-gray-500 mb-3">Empresas que participam do Missão Simplificar. Cada uma tem seus próprios setores, usuários, verificações, temporadas e link público. Uma empresa nova já começa com os critérios padrão.</p>
+                  <div class="overflow-x-auto"><table class="w-full text-sm">
+                    <thead><tr class="text-left" style="background:#F5F7FB"><th class="p-2">Empresa</th><th class="p-2">Link público</th><th class="p-2 text-center">Usuários</th><th class="p-2 text-center">Setores</th><th class="p-2 text-center">Verificações</th><th class="p-2">Status</th><th class="p-2"></th></tr></thead>
+                    <tbody id="companies-table"></tbody>
+                  </table></div>
+                  <button type="button" id="add-company-btn" class="mt-3 px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Nova empresa</button>
+                  <div id="company-form" class="hidden mt-3 p-3 rounded-lg border bg-gray-50">
+                    <p id="company-form-title" class="font-bold text-sm mb-2">Nova empresa</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div><label for="company-name" class="block text-xs font-semibold text-gray-600 mb-1">Nome *</label><input id="company-name" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Nome da empresa"></div>
+                      <div><label for="company-slug" class="block text-xs font-semibold text-gray-600 mb-1">Endereço do link público</label><input id="company-slug" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="nome-da-empresa"><p id="company-slug-hint" class="text-[11px] text-gray-500 mt-1"></p></div>
+                      <div id="company-status-wrap" class="hidden"><label for="company-status" class="block text-xs font-semibold text-gray-600 mb-1">Status</label><select id="company-status" class="w-full border rounded-lg px-3 py-2 text-sm bg-white"><option value="active">Ativa</option><option value="inactive">Inativa</option></select><p class="text-[11px] text-gray-500 mt-1">Inativa: some do seletor e os usuários dela não entram.</p></div>
+                    </div>
+                    <p id="company-form-error" class="hidden text-xs text-red-600 mt-2"></p>
+                    <div class="flex gap-2 mt-3"><button type="button" id="company-save-btn" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg">Salvar</button><button type="button" id="company-cancel-btn" class="px-4 py-2 bg-gray-200 text-sm font-semibold rounded-lg">Cancelar</button></div>
+                  </div>
+                  <p id="company-msg" class="text-xs text-green-600 mt-2 hidden"></p>
+                </fieldset>
+              </div>
+              <div class="cfg-panel" data-cfg-panel="log"><fieldset id="activity-log-fieldset" class="border rounded-lg p-4 hidden">
                 <legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">📜 Log de Alterações</legend>
                 <p class="text-xs text-gray-500 mb-3">Registro de exclusões de verificações — quem excluiu, quando e o que foi excluído.</p>
                 <div class="overflow-x-auto">
@@ -980,15 +1034,42 @@
                 </div>
                 <p id="activity-log-empty" class="text-gray-400 text-sm text-center py-6 hidden">Nenhuma alteração registrada ainda.</p>
               </fieldset>
+                <p id="activity-log-forbidden" class="hidden text-sm text-gray-500">Apenas administradores podem ver o log.</p></div>
+              <div class="cfg-panel" data-cfg-panel="temporadas"><fieldset class="border rounded-lg p-4"><legend class="text-sm font-bold text-gray-700 px-2 flex items-center gap-1.5">🚩 Temporadas</legend>
+                <p class="text-xs text-gray-500 mb-3">Cada temporada tem início e fim. As verificações contam para a temporada da sua data. Ao terminar, o 1º do ranking ganha o selo <strong>Campeão da Temporada</strong>.</p>
+                <div class="overflow-x-auto"><table class="w-full text-sm">
+                  <thead><tr class="bg-gray-50 text-left"><th class="p-2">Nome</th><th class="p-2">Início</th><th class="p-2">Fim</th><th class="p-2">Status</th><th class="p-2"></th></tr></thead>
+                  <tbody id="seasons-table"></tbody>
+                </table></div>
+                <button type="button" id="add-season-btn" class="mt-3 px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700 flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Nova temporada</button>
+                <div id="season-form" class="hidden mt-3 p-3 rounded-lg border bg-gray-50">
+                  <p id="season-form-title" class="font-bold text-sm mb-2">Nova temporada</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div><label for="season-name" class="block text-xs font-semibold text-gray-600 mb-1">Nome</label><input id="season-name" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Temporada mar/27 – ago/27"></div>
+                    <div><label for="season-start" class="block text-xs font-semibold text-gray-600 mb-1">Início</label><input id="season-start" type="date" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+                    <div><label for="season-end" class="block text-xs font-semibold text-gray-600 mb-1">Fim</label><input id="season-end" type="date" class="w-full border rounded-lg px-3 py-2 text-sm"></div>
+                  </div>
+                  <p id="season-form-error" class="hidden text-xs text-red-600 mt-2"></p>
+                  <div class="flex gap-2 mt-3"><button type="button" id="season-save-btn" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg">Salvar</button><button type="button" id="season-cancel-btn" class="px-4 py-2 bg-gray-200 text-sm font-semibold rounded-lg">Cancelar</button></div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-2 p-3 rounded-lg text-sm" style="background:#FBF6E6;border:1px solid #F0DFAF;color:#6B4E0A">
+                  <span>🔄 Quando a última temporada terminar, criar a próxima automaticamente com</span>
+                  <select id="season-auto-months" class="border rounded-lg px-2 py-1 text-sm bg-white"><option value="1">1 mês</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select>
+                  <label class="flex items-center gap-2 font-semibold sm:ml-auto"><input id="season-auto" type="checkbox"> Ativado</label>
+                </div>
+                <p id="season-msg" class="text-xs text-green-600 mt-2 hidden">✓ Temporadas salvas!</p>
+              </fieldset></div>
+              <div id="cfg-save-row">
               <button id="save-config-btn" class="px-5 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700">Salvar Configurações</button>
               <span id="config-msg" class="text-sm text-green-600 ml-3 hidden">✓ Salvo!</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       <footer class="mx-6 mt-8 mb-4 pt-4 border-t border-gray-200 text-center text-xs font-semibold text-gray-400">
-        Semana ODS na Prática · Em apoio ao ODS 12 e ao ODS 8
+        Missão Simplificar · Em contribuição aos ODS 8 e 12
       </footer>
 
     </div>
@@ -1000,6 +1081,9 @@
       <h3 class="font-bold text-lg" id="dept-modal-title">Novo Departamento</h3>
       <label for="dept-name" class="block text-xs font-semibold text-gray-700">Nome *</label><input id="dept-name" class="w-full border rounded-lg px-3 py-2 text-sm" required>
       <label for="dept-responsible" class="block text-xs font-semibold text-gray-700">Responsável</label><input id="dept-responsible" class="w-full border rounded-lg px-3 py-2 text-sm">
+      <label for="dept-former-names" class="block text-xs font-semibold text-gray-700">Nomes anteriores</label><textarea id="dept-former-names" rows="2" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Um por linha"></textarea>
+      <p class="text-[11px] text-gray-500 -mt-1">As verificações feitas com esses nomes contam para este setor. Ao renomear, o nome antigo entra aqui sozinho.</p>
+      <div id="dept-orphans" class="hidden text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-2"></div>
       <div class="flex gap-2 pt-2"><button type="submit" class="flex-1 bg-emerald-600 text-white py-2 rounded-lg font-semibold text-sm">Salvar</button><button type="button" id="cancel-dept" class="flex-1 bg-gray-200 py-2 rounded-lg font-semibold text-sm">Cancelar</button></div>
       <input type="hidden" id="dept-edit-id" value="">
     </form>
@@ -1009,6 +1093,7 @@
       <h3 class="font-bold text-lg" id="criterion-modal-title">Novo Critério</h3>
       <label for="crit-checklist" class="block text-xs font-semibold text-gray-700">Checklist *</label><select id="crit-checklist" class="w-full border rounded-lg px-3 py-2 text-sm" required><option value="">Selecione</option><option>Escritório</option><option>Área Comum</option></select>
       <label for="crit-senso" class="block text-xs font-semibold text-gray-700">Senso *</label><select id="crit-senso" class="w-full border rounded-lg px-3 py-2 text-sm" required><option value="">Selecione</option><option>Utilização</option><option>Limpeza</option><option>Padronização</option><option>Disciplina</option></select>
+      <div id="crit-ambiente-wrap" class="hidden space-y-1"><label for="crit-ambiente" class="block text-xs font-semibold text-gray-700">Ambiente</label><input id="crit-ambiente" list="crit-ambiente-list" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Ex: Estação de trabalho" autocomplete="off"><datalist id="crit-ambiente-list"></datalist><p class="text-[11px] text-gray-400">Escolha um ambiente já usado ou digite um novo.</p></div>
       <label for="crit-item" class="block text-xs font-semibold text-gray-700">Item *</label><input id="crit-item" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Ex: 1.1" required>
       <label for="crit-question" class="block text-xs font-semibold text-gray-700">Pergunta *</label><input id="crit-question" class="w-full border rounded-lg px-3 py-2 text-sm" required>
       <label for="crit-criterion" class="block text-xs font-semibold text-gray-700">Critério de Verificação</label><input id="crit-criterion" class="w-full border rounded-lg px-3 py-2 text-sm">
@@ -1111,6 +1196,7 @@
 
   <!-- Substitui o dataSdk do Canva por chamadas à API Flask -->
   <script src="/static/data-sdk-shim.js"></script>
+  <script src="/static/badges.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

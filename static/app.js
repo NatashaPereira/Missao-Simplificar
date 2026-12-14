@@ -28,7 +28,7 @@ function classify(val){
 
 // ===== DATA SDK (agora via API Flask, ver static/data-sdk-shim.js) =====
 const handler={onDataChanged(data){
-  allData=data;
+  allData=normalizeDeptNames(data);
   refreshAll();
 }};
 (async()=>{
@@ -124,7 +124,7 @@ const mobileBtn=document.getElementById('mobile-menu-btn');
 if(mobileBtn)mobileBtn.addEventListener('click',()=>document.getElementById('sidebar').classList.toggle('open'));
 
 // ===== REFRESH =====
-function refreshAll(){updateDeptSelects();renderDeptTable();renderCriteriaTable();updateDashboard();renderReports();renderRanking();loadConfigUI();if(document.getElementById('tab-selos').classList.contains('active'))renderSelosTab()}
+function refreshAll(){renderSidebarLogo();renderSeasonCard();renderSeasonsConfig();updateDeptSelects();renderDeptTable();renderCriteriaTable();updateDashboard();renderReports();renderRanking();loadConfigUI();if(document.getElementById('tab-selos').classList.contains('active'))renderSelosTab()}
 
 function updateDeptSelects(){
   const depts=getDepts().map(d=>d.name);
@@ -139,27 +139,38 @@ function updateDeptSelects(){
     const cur=selosSel.value;
     selosSel.innerHTML='<option value="">Selecione...</option>';
     depts.forEach(d=>{const o=document.createElement('option');o.value=d;o.textContent=d;selosSel.appendChild(o)});
-    if(getAudits().some(a=>a.department==='Área Comum')){const o=document.createElement('option');o.value='Área Comum';o.textContent='Área Comum';selosSel.appendChild(o)}
+    // Área Comum não disputa selos: só as verificações de Escritório contam.
     if(cur&&[...selosSel.options].some(o=>o.value===cur))selosSel.value=cur;
     else if(!cur&&depts.length)selosSel.value=depts[0];
   }
 }
 
 // ===== DASHBOARD =====
+// Filtro do Dashboard: "s:<id>" = temporada cadastrada, "AAAA" = ano.
 function auditInSeason(dateStr,season){
   if(!season)return true;
-  if(!dateStr||dateStr.length<4)return false;
-  return dateStr.slice(0,4)===season;
+  const d=String(dateStr||'').slice(0,10);
+  if(!d||d.length<4)return false;
+  if(season.startsWith('s:')){
+    const se=getSeasons().find(x=>x.id===season.slice(2));
+    return se?d>=se.start&&d<=se.end:false;
+  }
+  return d.slice(0,4)===season;
 }
 
 function populateSeasonSelect(){
   const sel=document.getElementById('dash-season-select');
   if(!sel)return;
   const years=[...new Set(getAudits().map(a=>(a.audit_date||'').slice(0,4)).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+  const seasons=getSeasons().filter(se=>seasonStatus(se)!=='next').slice().reverse();
   const cur=sel.value;
-  sel.innerHTML='<option value="">Todos os Anos</option>'+years.map(y=>`<option value="${y}">Ano ${y}</option>`).join('');
-  if(cur&&years.includes(cur))sel.value=cur;
-  else if(years.length)sel.value=years[0];
+  sel.innerHTML='<option value="">Todo o período</option>'
+    +(seasons.length?'<optgroup label="Temporadas">'+seasons.map(se=>`<option value="s:${se.id}">${se.name}</option>`).join('')+'</optgroup>':'')
+    +(years.length?'<optgroup label="Anos">'+years.map(y=>`<option value="${y}">Ano ${y}</option>`).join('')+'</optgroup>':'');
+  const values=[...sel.options].map(o=>o.value);
+  // Respeita a escolha da pessoa (inclusive "Todo o período"); só define o padrão na 1ª vez.
+  if(sel.dataset.touched==='1'&&values.includes(cur))sel.value=cur;
+  else{const now=getSeasons().find(se=>seasonStatus(se)==='current');sel.value=now?'s:'+now.id:(years[0]||'')}
 }
 
 function updateDashboard(){
@@ -191,53 +202,78 @@ function updateDashboard(){
     return c>0?t/c:0;
   });
 
-  const cards=document.querySelectorAll('#kpi-container .kpi-card[data-pillar]');
-  const pillarMap={'Utilização':0,'Limpeza':1,'Padronização':2,'Disciplina':3};
-  cards.forEach(card=>{
-    const p=card.dataset.pillar;const i=pillarMap[p];if(i===undefined)return;
-    const val=scores[i];const cls=classify(val);
-    card.querySelector('.kpi-value').textContent=val.toFixed(1);
-    card.querySelector('.kpi-value').style.color=cls.color;
-    card.querySelector('.kpi-bar').style.width=val+'%';
-    card.querySelector('.kpi-bar').style.backgroundColor=cls.color;
-    card.querySelector('.emoji').textContent=cls.emoji;
-    card.querySelector('.classification').textContent=cls.text;
-    card.querySelector('.classification').style.color=cls.color;
-  });
+  // ----- Sensos -----
+  const SENSOS=[
+    {name:'Utilização',icon:'layout-grid',color:'#F5A300',soft:'#FFF4DB'},
+    {name:'Limpeza',icon:'sparkles',color:'#00A3D7',soft:'#E0F6FD'},
+    {name:'Padronização',icon:'clipboard-check',color:'#E6397D',soft:'#FDE7F0'},
+    {name:'Disciplina',icon:'shield-check',color:'#14B866',soft:'#E3F8EC'}
+  ];
+  const hasData=!!(latestOffice||latestCommon);
+  document.getElementById('kpi-container').innerHTML=SENSOS.map((sn,i)=>{
+    const val=scores[i];const st=dashStatus(val);
+    return `<div class="dz-senso" data-pillar="${sn.name}">
+      <div class="dz-senso-h"><span class="dz-senso-ic" style="background:${sn.soft};color:${sn.color}"><i data-lucide="${sn.icon}" class="w-4 h-4"></i></span>${sn.name}</div>
+      <div class="dz-senso-row"><span class="dz-senso-val">${hasData?fmtPct(val):'—'}</span><span class="dz-senso-emoji">${hasData?st.emoji:'😶'}</span></div>
+      <div class="dz-bar"><div style="width:${hasData?val:0}%;background:${st.line}"></div></div>
+      <div style="margin-top:9px">${hasData?`<span class="dz-chip" style="background:${st.bg};color:${st.fg}">${st.label}</span>`:'<span class="dz-chip" style="background:#F1F2F4;color:#6B7280">Sem dados</span>'}</div>
+    </div>`;
+  }).join('');
 
-  const avgCls=classify(generalAvg);
-  const circ=2*Math.PI*50;
-  document.getElementById('donut-progress').style.strokeDasharray=`${(generalAvg/100)*circ} ${circ}`;
-  document.getElementById('donut-progress').style.stroke=avgCls.color;
-  document.getElementById('donut-value').textContent=generalAvg.toFixed(1)+'%';
-  document.getElementById('donut-value').style.color=avgCls.color;
-  document.getElementById('sector-emoji').textContent=avgCls.emoji;
-  document.getElementById('sector-text').textContent=avgCls.text;
-  document.getElementById('sector-text').style.color=avgCls.color;
-  document.getElementById('sector-emoji-2').textContent=avgCls.emoji;
-  document.getElementById('sector-text-2').textContent=avgCls.text;
-  document.getElementById('sector-text-2').style.color=avgCls.color;
-  document.getElementById('dash-office-avg').textContent=officeAvg.toFixed(1)+'%';
-  document.getElementById('dash-office-avg').style.color=classify(officeAvg).color;
-  document.getElementById('dash-common-avg').textContent=commonAvg.toFixed(1)+'%';
-  document.getElementById('dash-common-avg').style.color=classify(commonAvg).color;
+  // ----- Topo -----
+  const avgSt=dashStatus(generalAvg);
+  const seasonSel=document.getElementById('dash-season-select');
+  const periodTxt=seasonSel&&seasonSel.selectedIndex>=0?seasonSel.options[seasonSel.selectedIndex].text:'';
+  document.getElementById('dz-context').textContent=`${dept||'Todos os setores'}${periodTxt?' · '+periodTxt:''}`;
+  document.getElementById('dz-face').textContent=hasData?avgSt.emoji:'😶';
+  document.getElementById('dz-headline').innerHTML=hasData?avgSt.headline:'Ainda não há verificações neste período.';
+  document.getElementById('dz-avg').textContent=hasData?fmtPct(generalAvg):'—';
+  document.getElementById('dash-office-avg').textContent=latestOffice?fmtPct(officeAvg):'—';
+  document.getElementById('dash-common-avg').textContent=latestCommon?fmtPct(commonAvg):'—';
 
+  // ----- Próximo passo: olha o senso mais fraco -----
+  document.getElementById('dz-tip-text').innerHTML=hasData?dashNextStep(scores,SENSOS.map(x=>x.name)):'Façam a primeira verificação para ver como está o setor.';
+
+  // ----- Rodapé -----
+  document.getElementById('sector-text-2').textContent=hasData?avgSt.label:'—';
+  document.getElementById('sector-text-2').style.color=hasData?avgSt.fg:'';
   let scopedAudits=audits.filter(a=>a.audit_type==='Escritório'?(!dept||a.department===dept):true);
   document.getElementById('dash-audit-count').textContent=scopedAudits.length;
-
   if(scopedAudits.length){
     const sorted=[...scopedAudits].sort((a,b)=>(b.audit_timestamp||'0').localeCompare(a.audit_timestamp||'0'));
-    document.getElementById('dash-last-audit').textContent=sorted[0].audit_date||'—';
+    document.getElementById('dash-last-audit').textContent=fmtDateBr(sorted[0].audit_date);
   }else{
     document.getElementById('dash-last-audit').textContent='—';
   }
+  lucide.createIcons();
 
   renderHeroLevel(dept);
   renderEvolutionChart(dept,season);
 }
 document.getElementById('dept-select-dash').addEventListener('change',updateDashboard);
 const dashSeasonSelectEl=document.getElementById('dash-season-select');
-if(dashSeasonSelectEl)dashSeasonSelectEl.addEventListener('change',updateDashboard);
+if(dashSeasonSelectEl)dashSeasonSelectEl.addEventListener('change',()=>{dashSeasonSelectEl.dataset.touched='1';updateDashboard()});
+
+// ===== DASHBOARD: textos e faixas amigáveis =====
+// Usa as faixas de Configurações (Ótimo/Bom/Regular). No Dashboard,
+// Rótulos iguais aos de Configurações: Ótimo, Bom, Regular e Ruim.
+function dashStatus(v){
+  const otimo=parseFloat(getConfig('otimo','95')),bom=parseFloat(getConfig('bom','80')),regular=parseFloat(getConfig('regular','60'));
+  if(v>=otimo)return{key:'otimo',label:'Ótimo',emoji:'😀',bg:'#DCFCE7',fg:'#166534',line:'#16A34A',headline:'Vocês estão <em>arrasando!</em>'};
+  if(v>=bom)return{key:'bom',label:'Bom',emoji:'🙂',bg:'#DBEAFE',fg:'#1D4ED8',line:'#2563EB',headline:'Vocês estão <em>no caminho certo!</em>'};
+  if(v>=regular)return{key:'regular',label:'Regular',emoji:'😐',bg:'#FEF3C7',fg:'#B45309',line:'#F59E0B',headline:'Vocês precisam de <em>atenção.</em>'};
+  return{key:'ruim',label:'Ruim',emoji:'☹️',bg:'#FEE2E2',fg:'#B91C1C',line:'#EF4444',headline:'Hora de <em>arrumar a casa!</em>'};
+}
+function fmtPct(v){return (Math.round((v||0)*10)/10).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'}
+function fmtDateBr(d){const p=String(d||'').slice(0,10).split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:'—'}
+function dashNextStep(scores,names){
+  const otimo=parseFloat(getConfig('otimo','95')),bom=parseFloat(getConfig('bom','80'));
+  let i=0;scores.forEach((v,k)=>{if(v<scores[i])i=k});
+  const v=scores[i],n=names[i];
+  if(v>=otimo)return 'Todos os sensos estão em <b>Ótimo</b>! Mantenham o ritmo para conquistar os selos Absolutos. 🏆';
+  if(v>=bom)return `Falta pouco para o Ótimo: levem <b>${n}</b> de ${fmtPct(v)} para ${otimo}%.`;
+  return `Melhorem a <b>${n}</b> (${fmtPct(v)}): é o senso que mais puxa a nota para baixo. Chegando a ${bom}%, ele sobe para <b>Bom</b>.`;
+}
 
 // ===== NÍVEL / XP (hero) =====
 const DASHBOARD_LEVELS=[
@@ -277,61 +313,105 @@ function renderHeroLevel(dept){
   const barFrac=barTo>barFrom?Math.min(1,Math.max(0,(xp-barFrom)/(barTo-barFrom))):1;
 
   iconEl.textContent=current.icon;
-  labelEl.textContent=current.label;
+  labelEl.textContent=current.label.charAt(0)+current.label.slice(1).toLowerCase();
   fillEl.style.width=(barFrac*100)+'%';
   xpLabelEl.textContent=`${xp.toLocaleString('pt-BR')} / ${nextXp.toLocaleString('pt-BR')} XP`;
-  nextEl.innerHTML=next?`<i data-lucide="gem" class="w-3.5 h-3.5"></i><span>Próximo nível: ${next.label}</span>`:`<i data-lucide="crown" class="w-3.5 h-3.5"></i><span>Nível máximo atingido!</span>`;
+  const nextName=next?next.label.charAt(0)+next.label.slice(1).toLowerCase():'';
+  nextEl.textContent=next?`Faltam ${Math.max(0,nextXp-xp).toLocaleString('pt-BR')} XP para o ${next.icon} ${nextName}`:'Nível máximo atingido! 👑';
   lucide.createIcons();
 }
 
-// ===== GRÁFICO EVOLUÇÃO GERAL =====
+// ===== GRÁFICO EVOLUÇÃO =====
+// Setor escolhido: um ponto por verificação. "Todos": média por mês.
+// Fundo colorido pelas faixas de Configurações e linha da meta (Bom).
+let dashEvoMode='geral';
 function renderEvolutionChart(dept,season){
   const wrap=document.getElementById('evo-chart-wrap');
   if(!wrap)return;
   let audits=getAudits().filter(a=>a.audit_type==='Escritório');
   if(dept)audits=audits.filter(a=>a.department===dept);
   if(season)audits=audits.filter(a=>auditInSeason(a.audit_date,season));
-
-  const byMonth={};
-  audits.forEach(a=>{
-    const d=a.audit_date;if(!d)return;
-    const key=d.slice(0,7); // YYYY-MM
-    if(!byMonth[key])byMonth[key]={sum:0,count:0};
-    byMonth[key].sum+=parseFloat(a.overall_average||0);
-    byMonth[key].count++;
-  });
-  const months=Object.keys(byMonth).sort();
-  if(months.length<2){
-    wrap.innerHTML='<p class="text-xs text-gray-400 text-center py-10">Dados insuficientes para exibir a evolução (é necessário histórico em pelo menos 2 meses).</p>';
-    return;
+  audits=[...audits].sort((a,b)=>(a.audit_timestamp||a.audit_date||'').localeCompare(b.audit_timestamp||b.audit_date||''));
+  const FIELDS=[['Utilização','utilization_score','#F5A300'],['Limpeza','cleanliness_score','#00A3D7'],['Padronização','standardization_score','#E6397D'],['Disciplina','discipline_score','#14B866']];
+  const monthNames=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  let points=[];
+  if(dept){
+    points=audits.map(a=>({label:fmtDateBr(a.audit_date).slice(0,5),full:fmtDateBr(a.audit_date),v:parseFloat(a.overall_average)||0,s:FIELDS.map(f=>parseFloat(a[f[1]])||0)}));
+  }else{
+    const by={};
+    audits.forEach(a=>{const k=(a.audit_date||'').slice(0,7);if(!k)return;(by[k]=by[k]||[]).push(a)});
+    points=Object.keys(by).sort().map(k=>{const l=by[k];const avg=f=>l.reduce((t,a)=>t+(parseFloat(a[f])||0),0)/l.length;
+      const lbl=monthNames[parseInt(k.slice(5,7),10)-1]+'/'+k.slice(2,4);
+      return{label:lbl,full:lbl+' ('+l.length+(l.length===1?' verificação)':' verificações)'),v:avg('overall_average'),s:FIELDS.map(f=>avg(f[1]))}});
   }
-  const monthNames=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
-  const points=months.map(m=>({label:monthNames[parseInt(m.slice(5,7),10)-1],value:byMonth[m].sum/byMonth[m].count}));
+  document.getElementById('dz-chart-sub').textContent=dept?'Média geral em cada verificação do setor':'Média geral de todos os setores, mês a mês';
+  const gain=document.getElementById('dz-gain');
+  if(points.length<2){
+    wrap.innerHTML='<p class="text-xs text-gray-400 text-center py-10">Ainda não há verificações suficientes para mostrar a evolução (são necessárias pelo menos 2).</p>';
+    document.getElementById('dz-legend').innerHTML='';gain.classList.add('hidden');return;
+  }
+  const diff=points[points.length-1].v-points[0].v;
+  gain.classList.remove('hidden');
+  gain.style.background=diff>=0?'#DCFCE7':'#FEE2E2';gain.style.color=diff>=0?'#166534':'#B91C1C';
+  gain.textContent=`${diff>=0?'⬆ +':'⬇ '}${(Math.round(diff*10)/10).toLocaleString('pt-BR')} pontos desde ${dept?'a 1ª':'o 1º mês'}`;
 
-  const W=560,H=170,padL=34,padR=10,padT=10,padB=22;
-  const plotW=W-padL-padR,plotH=H-padT-padB;
-  const xStep=points.length>1?plotW/(points.length-1):0;
-  const yFor=v=>padT+plotH-(Math.max(0,Math.min(100,v))/100)*plotH;
-  const xFor=i=>padL+i*xStep;
-
-  const linePoints=points.map((p,i)=>`${xFor(i)},${yFor(p.value)}`).join(' ');
-  const areaPoints=`${padL},${padT+plotH} ${linePoints} ${padL+plotW},${padT+plotH}`;
-  const gridLines=[100,75,50].map(v=>`<line x1="${padL}" y1="${yFor(v)}" x2="${padL+plotW}" y2="${yFor(v)}" stroke="#f1f5f9" stroke-width="1"/><text x="2" y="${yFor(v)+3}" font-size="9" fill="#9ca3af" font-weight="700">${v}%</text>`).join('');
-  const labels=points.map((p,i)=>`<text x="${xFor(i)}" y="${H-4}" font-size="9" fill="#9ca3af" font-weight="700" text-anchor="middle">${p.label}</text>`).join('');
-  const dots=points.map((p,i)=>`<circle cx="${xFor(i)}" cy="${yFor(p.value)}" r="${i===points.length-1?4.5:3}" fill="#16a34a" stroke="#fff" stroke-width="1.5"/>`).join('');
-
-  wrap.innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="w-full" style="max-height:190px">
-    <defs><linearGradient id="evoGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2D6A4F" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#2D6A4F" stop-opacity="0"/>
-    </linearGradient></defs>
-    ${gridLines}
-    <polygon points="${areaPoints}" fill="url(#evoGrad)"/>
-    <polyline points="${linePoints}" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    ${dots}
-    ${labels}
-  </svg>`;
+  const otimo=parseFloat(getConfig('otimo','95')),bom=parseFloat(getConfig('bom','80')),regular=parseFloat(getConfig('regular','60'));
+  const allVals=points.flatMap(p=>dashEvoMode==='geral'?[p.v]:p.s);
+  const mn=Math.max(0,Math.floor((Math.min(...allVals,regular)-10)/10)*10),mx=100;
+  const W=1000,H=270,L=44,R=40,T=26,B=30;
+  const x=i=>L+(points.length===1?0:i*(W-L-R)/(points.length-1));
+  const y=v=>T+(mx-Math.max(mn,Math.min(mx,v)))*(H-T-B)/(mx-mn);
+  // Fundo branco, só com grade cinza-clara (sem faixas coloridas).
+  let h='';
+  for(let t=mn;t<=100;t+=10)h+=`<line x1="${L}" y1="${y(t)}" x2="${W-R}" y2="${y(t)}" stroke="#F1F2F4" stroke-width="1"/>`;
+  [...new Set([mn,regular,bom,100])].filter(t=>t>=mn).forEach(t=>{h+=`<text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="10.5" fill="#6B7280" font-weight="600">${t}%</text>`});
+  h+=`<line x1="${L}" y1="${y(bom)}" x2="${W-R}" y2="${y(bom)}" stroke="#17202A" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+  const step=Math.ceil(points.length/10);
+  points.forEach((p,i)=>{if(i%step===0||i===points.length-1)h+=`<text x="${x(i)}" y="${H-9}" text-anchor="middle" font-size="10.5" fill="#6B7280" font-weight="600">${p.label}</text>`});
+  if(dashEvoMode==='geral'){
+    const pts=points.map((p,i)=>`${x(i)},${y(p.v)}`).join(' ');
+    
+    h+=`<polyline points="${pts}" fill="none" stroke="#2451F5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    let best=0;points.forEach((p,i)=>{if(p.v>points[best].v)best=i});
+    const showVals=points.length<=12;
+    points.forEach((p,i)=>{
+      const last=i===points.length-1;
+      h+=`<g class="dz-pt" data-i="${i}"><circle cx="${x(i)}" cy="${y(p.v)}" r="${last?14:12}" fill="#fff" stroke="${dashStatus(p.v).line}" stroke-width="${last?3.5:2.5}"/><text x="${x(i)}" y="${y(p.v)+5}" text-anchor="middle" font-size="14">${dashStatus(p.v).emoji}</text>`;
+      if(showVals||last)h+=`<text x="${x(i)}" y="${y(p.v)-19}" text-anchor="middle" font-size="11" font-weight="800" fill="#17202A">${fmtPct(p.v)}</text>`;
+      if(i===best)h+=`<text x="${x(i)+13}" y="${y(p.v)-11}" font-size="13">⭐</text>`;
+      h+='</g>';
+    });
+  }else{
+    FIELDS.forEach((f,k)=>{
+      const pts=points.map((p,i)=>`${x(i)},${y(p.s[k])}`).join(' ');
+      h+=`<polyline points="${pts}" fill="none" stroke="${f[2]}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+      points.forEach((p,i)=>{h+=`<circle class="dz-pt" data-i="${i}" data-k="${k}" cx="${x(i)}" cy="${y(p.s[k])}" r="5" fill="#fff" stroke="${f[2]}" stroke-width="2.5"/>`});
+    });
+  }
+  wrap.innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:auto;display:block">${h}</svg><div class="dz-tt"></div>`;
+  document.getElementById('dz-legend').innerHTML=dashEvoMode==='geral'
+    ?[['Ótimo','#16A34A'],['Bom','#2563EB'],['Regular','#F59E0B'],['Ruim','#EF4444']].map(b=>`<span><i style="background:#fff;border:2.5px solid ${b[1]};border-radius:50%"></i>${b[0]}</span>`).join('')+`<span><i style="width:16px;height:0;border-top:2px dashed #9CA3AF;border-radius:0"></i>Meta ${bom}%</span><span>⭐ melhor resultado</span>`
+    :FIELDS.map(f=>`<span><i style="background:${f[2]}"></i>${f[0]}</span>`).join('');
+  const svg=wrap.querySelector('svg'),tt=wrap.querySelector('.dz-tt');
+  wrap.querySelectorAll('.dz-pt').forEach(g=>{
+    const show=()=>{
+      const i=+g.dataset.i,k=g.dataset.k!==undefined?+g.dataset.k:null;
+      const v=k===null?points[i].v:points[i].s[k];
+      const prev=i?(k===null?points[i-1].v:points[i-1].s[k]):null;
+      const d=prev===null?'primeiro ponto':`${v-prev>=0?'+':''}${(Math.round((v-prev)*10)/10).toLocaleString('pt-BR')} pts`;
+      tt.innerHTML=`${k===null?'':FIELDS[k][0]+' · '}${points[i].full}<br><b>${fmtPct(v)} · ${dashStatus(v).label}</b><br>${d}`;
+      const r=svg.getBoundingClientRect();
+      tt.style.left=(x(i)/W*r.width)+'px';tt.style.top=(y(v)/H*r.height-6)+'px';tt.style.opacity=1;
+    };
+    g.addEventListener('mouseenter',show);g.addEventListener('click',show);
+    g.addEventListener('mouseleave',()=>{tt.style.opacity=0});
+  });
 }
+document.querySelectorAll('.dz-seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.dz-seg button').forEach(x=>x.classList.toggle('active',x===b));
+  dashEvoMode=b.dataset.evo;
+  renderEvolutionChart(document.getElementById('dept-select-dash').value,document.getElementById('dash-season-select')?document.getElementById('dash-season-select').value:'');
+}));
 
 // ===== DEPARTMENTS =====
 function renderDeptTable(){
@@ -349,12 +429,34 @@ function renderDeptTable(){
     grid.appendChild(card);
   });
 }
+function parseFormerNames(txt){return [...new Set(String(txt||'').split(/[\n;]+/).map(x=>x.trim()).filter(Boolean))]}
+// Nomes de verificações que não batem com nenhum departamento atual
+// (ex.: setor renomeado antes desta correção). Sugeridos no formulário.
+function orphanAuditDeptNames(){
+  const known=new Set(getAllDepts().map(d=>d.name));
+  const count={};
+  getAudits().forEach(a=>{const n=a.department;if(n&&n!=='Área Comum'&&!known.has(n))count[n]=(count[n]||0)+1});
+  return Object.entries(count).sort((a,b)=>b[1]-a[1]);
+}
+function renderDeptOrphans(){
+  const box=document.getElementById('dept-orphans');if(!box)return;
+  const list=orphanAuditDeptNames();
+  if(!list.length){box.classList.add('hidden');box.innerHTML='';return}
+  box.classList.remove('hidden');
+  box.innerHTML='<p class="font-semibold mb-1">Verificações com nome de setor que não existe mais:</p>'+list.map(([n,c])=>`<button type="button" class="dept-orphan-btn" data-name="${n.replace(/"/g,'&quot;')}">+ ${n} <span class="opacity-70">(${c})</span></button>`).join('')+'<p class="mt-1 opacity-80">Toque para vincular ao setor que você está editando.</p>';
+  box.querySelectorAll('.dept-orphan-btn').forEach(b=>b.addEventListener('click',()=>{
+    const ta=document.getElementById('dept-former-names');
+    ta.value=parseFormerNames(ta.value+'\n'+b.dataset.name).join('\n');
+  }));
+}
 function openDeptForm(d){
   document.getElementById('dept-modal').classList.add('show');
   document.getElementById('dept-modal-title').textContent=d?'Editar Departamento':'Novo Departamento';
   document.getElementById('dept-name').value=d?d.name||'':'';
   document.getElementById('dept-responsible').value=d?d.responsible||'':'';
+  document.getElementById('dept-former-names').value=d&&Array.isArray(d.former_names)?d.former_names.join('\n'):'';
   document.getElementById('dept-edit-id').value=d?d.__backendId:'';
+  renderDeptOrphans();
 }
 document.getElementById('add-dept-btn').addEventListener('click',()=>openDeptForm(null));
 document.getElementById('cancel-dept').addEventListener('click',()=>document.getElementById('dept-modal').classList.remove('show'));
@@ -363,10 +465,19 @@ document.getElementById('dept-form').addEventListener('submit',async(e)=>{
   const name=document.getElementById('dept-name').value.trim();if(!name)return;
   const responsible=document.getElementById('dept-responsible').value.trim();
   const editId=document.getElementById('dept-edit-id').value;
+  let former=parseFormerNames(document.getElementById('dept-former-names').value);
   const btn=e.target.querySelector('button[type="submit"]');btn.disabled=true;btn.textContent='Salvando...';
   try{
-    if(editId){const ex=allData.find(r=>r.__backendId===editId);if(ex)await window.dataSdk.update({...ex,name,responsible})}
-    else{await window.dataSdk.create({type:'department',entity_id:uid(),name,responsible,status:'active'})}
+    if(editId){
+      const ex=allData.find(r=>r.__backendId===editId);
+      if(ex){
+        // Ao renomear, o nome antigo vira "nome anterior" para manter o histórico.
+        if(ex.name&&ex.name!==name)former.push(ex.name);
+        former=[...new Set(former)].filter(n=>n!==name);
+        await window.dataSdk.update({...ex,name,responsible,former_names:former});
+      }
+    }
+    else{await window.dataSdk.create({type:'department',entity_id:uid(),name,responsible,status:'active',former_names:former.filter(n=>n!==name)})}
     document.getElementById('dept-modal').classList.remove('show');document.getElementById('dept-form').reset();document.getElementById('dept-edit-id').value='';
   }finally{btn.disabled=false;btn.textContent='Salvar'}
 });
@@ -383,7 +494,7 @@ function renderCriteriaTable(){
   tbody.innerHTML='';
   crits.forEach(c=>{
     const tr=document.createElement('tr');tr.className='border-b hover:bg-gray-50';
-    tr.innerHTML=`<td class="p-2 text-xs">${c.checklist||''}</td><td class="p-2 text-xs">${c.senso||''}</td><td class="p-2 text-xs font-bold">${c.item_number||''}</td><td class="p-2 text-xs">${c.question||''}</td><td class="p-2 text-xs text-gray-500">${c.criterion||''}</td><td class="p-2 text-xs text-center">${c.status!=='inactive'?'✓':'✗'}</td><td class="p-2 flex gap-1"><button class="edit-crit text-blue-600 text-xs font-semibold">Editar</button><button class="del-crit text-red-500 text-xs font-semibold">Excluir</button></td>`;
+    tr.innerHTML=`<td class="p-2 text-xs">${c.checklist||''}</td><td class="p-2 text-xs">${c.senso||''}</td><td class="p-2 text-xs">${c.ambiente?`<span class="ambiente-tag">${c.ambiente}</span>`:'<span class="text-gray-300">—</span>'}</td><td class="p-2 text-xs font-bold">${c.item_number||''}</td><td class="p-2 text-xs">${c.question||''}</td><td class="p-2 text-xs text-gray-500">${c.criterion||''}</td><td class="p-2 text-xs text-center">${c.status!=='inactive'?'✓':'✗'}</td><td class="p-2 flex gap-1"><button class="edit-crit text-blue-600 text-xs font-semibold">Editar</button><button class="del-crit text-red-500 text-xs font-semibold">Excluir</button></td>`;
     tr.querySelector('.edit-crit').addEventListener('click',()=>openCriterionForm(c));
     tr.querySelector('.del-crit').addEventListener('click',async()=>{if(confirm('Excluir este critério?'))await window.dataSdk.delete(c)});
     tbody.appendChild(tr);
@@ -399,18 +510,31 @@ function openCriterionForm(c){
   document.getElementById('crit-item').value=c?c.item_number||'':'';
   document.getElementById('crit-question').value=c?c.question||'':'';
   document.getElementById('crit-criterion').value=c?c.criterion||'':'';
+  document.getElementById('crit-ambiente').value=c?c.ambiente||'':'';
   document.getElementById('crit-edit-id').value=c?c.__backendId:'';
+  refreshAmbienteField();
 }
+const DEFAULT_AMBIENTES={'Área Comum':['Banheiro','Espaço Gourmet','Sala de Reuniões'],'Escritório':['Estação de trabalho','Armários e arquivos','Organização digital']};
+function refreshAmbienteField(){
+  const checklist=document.getElementById('crit-checklist').value;
+  document.getElementById('crit-ambiente-wrap').classList.toggle('hidden',!checklist);
+  // Sugere os ambientes já usados no mesmo checklist + alguns padrões.
+  const used=getAllCriteria().filter(c=>c.checklist===checklist).map(c=>(c.ambiente||'').trim()).filter(Boolean);
+  const opts=[...new Set([...(DEFAULT_AMBIENTES[checklist]||[]),...used])].sort((a,b)=>a.localeCompare(b));
+  document.getElementById('crit-ambiente').placeholder='Ex: '+((DEFAULT_AMBIENTES[checklist]||[]).join(', ')||'Estação de trabalho');
+  document.getElementById('crit-ambiente-list').innerHTML=opts.map(a=>`<option value="${a.replace(/"/g,'&quot;')}"></option>`).join('');
+}
+document.getElementById('crit-checklist').addEventListener('change',refreshAmbienteField);
 document.getElementById('add-criterion-btn').addEventListener('click',()=>openCriterionForm(null));
 document.getElementById('cancel-criterion').addEventListener('click',()=>document.getElementById('criterion-modal').classList.remove('show'));
 document.getElementById('criterion-form').addEventListener('submit',async(e)=>{
   e.preventDefault();
-  const data={type:'criterion',entity_id:uid(),checklist:document.getElementById('crit-checklist').value,senso:document.getElementById('crit-senso').value,item_number:document.getElementById('crit-item').value,question:document.getElementById('crit-question').value,criterion:document.getElementById('crit-criterion').value,status:'active'};
+  const data={type:'criterion',entity_id:uid(),checklist:document.getElementById('crit-checklist').value,senso:document.getElementById('crit-senso').value,item_number:document.getElementById('crit-item').value,question:document.getElementById('crit-question').value,criterion:document.getElementById('crit-criterion').value,ambiente:document.getElementById('crit-ambiente').value.trim(),status:'active'};
   const editId=document.getElementById('crit-edit-id').value;
   try{
-    if(editId){const ex=allData.find(r=>r.__backendId===editId);if(ex)await window.dataSdk.update({...ex,checklist:data.checklist,senso:data.senso,item_number:data.item_number,question:data.question,criterion:data.criterion})}
+    if(editId){const ex=allData.find(r=>r.__backendId===editId);if(ex)await window.dataSdk.update({...ex,checklist:data.checklist,senso:data.senso,item_number:data.item_number,question:data.question,criterion:data.criterion,ambiente:data.ambiente})}
     else{await window.dataSdk.create(data)}
-    document.getElementById('criterion-modal').classList.remove('show');document.getElementById('criterion-form').reset();document.getElementById('crit-edit-id').value='';
+    document.getElementById('criterion-modal').classList.remove('show');document.getElementById('criterion-form').reset();document.getElementById('crit-edit-id').value='';refreshAmbienteField();
   }catch(err){}
 });
 
@@ -480,6 +604,12 @@ function getUniqueCriteria(checklistType){
   return result;
 }
 
+// Avaliação por porcentagem (0–100). Faixas: >=80 Atende, 40–79 Parcial, <40 Não atende.
+// Verificações antigas (sem "score") continuam valendo 100/50/0.
+const SCORE_STYLE={atende:{label:'Atende',color:'#2F855A',bg:'#dcfce7'},parcial:{label:'Parcial',color:'#ca8a04',bg:'#fef9c3'},nao:{label:'Não atende',color:'#dc2626',bg:'#fee2e2'}};
+function categoryFromScore(v){return v>=80?'atende':v>=40?'parcial':'nao'}
+function scoreOf(r){if(!r)return 0;if(typeof r.score==='number')return r.score;return r.response==='atende'?100:r.response==='parcial'?50:0}
+
 function buildChecklistUI(crits,checklistType,container){
   PILLARS.forEach(pillar=>{
     const items=crits.filter(c=>c.senso===pillar);
@@ -488,19 +618,34 @@ function buildChecklistUI(crits,checklistType,container){
     section.innerHTML=`<h4 class="font-bold text-sm text-gray-700 mb-2 border-b pb-1 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>${pillar}</h4>`;
     items.forEach(c=>{
       const key=checklistType+'|'+c.__backendId;
-      auditResponses[key]={response:null,observation:'',photos:[],entity_id:c.entity_id};
+      auditResponses[key]={response:null,score:null,observation:'',photos:[],entity_id:c.entity_id};
       const row=document.createElement('div');row.className='p-3 bg-gray-50 rounded-lg mb-2';
-      row.innerHTML=`<div class="mb-1"><span class="text-xs font-bold text-emerald-700 mr-2">${c.item_number}</span><span class="text-sm font-medium text-gray-800">${c.question}</span></div>${c.criterion?`<p class="text-xs text-gray-500 mb-2">${c.criterion}</p>`:''}<div class="flex gap-2 flex-wrap mb-2"><button type="button" class="response-btn px-3 py-1.5 text-xs font-semibold border rounded-lg" data-key="${key}" data-val="atende">✅ Atende</button><button type="button" class="response-btn px-3 py-1.5 text-xs font-semibold border rounded-lg" data-key="${key}" data-val="parcial">🟡 Parcial</button><button type="button" class="response-btn px-3 py-1.5 text-xs font-semibold border rounded-lg" data-key="${key}" data-val="nao">❌ Não Atende</button></div><div class="mb-2"><input class="obs-input w-full border rounded px-2 py-1 text-xs" placeholder="Observação" data-key="${key}"></div><div class="mb-1"><div class="flex items-center gap-2 flex-wrap"><label class="photo-btn cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border rounded-lg bg-white hover:bg-gray-100" data-key="${key}"><i data-lucide="camera" class="w-3.5 h-3.5"></i> <span class="photo-btn-label">Foto (0/3)</span><input type="file" accept="image/*" capture="environment" class="photo-input hidden" data-key="${key}"></label></div><div class="photo-thumbs flex gap-2 flex-wrap mt-2" data-key="${key}"></div><p class="photo-status text-[11px] text-gray-400 mt-1 hidden" data-key="${key}"></p></div>`;
+      row.innerHTML=`<div class="mb-1"><span class="text-xs font-bold text-emerald-700 mr-2">${c.item_number}</span>${c.ambiente?`<span class="ambiente-tag mr-2">${c.ambiente}</span>`:''}<span class="text-sm font-medium text-gray-800">${c.question}</span></div>${c.criterion?`<p class="text-xs text-gray-500 mb-2">${c.criterion}</p>`:''}<div class="score-wrap untouched mb-2" data-key="${key}"><div class="flex items-center gap-3"><div class="flex-1 min-w-0"><input type="range" min="0" max="100" step="1" value="0" class="score-slider" data-key="${key}" aria-label="Percentual de atendimento do item ${c.item_number}"><div class="score-ticks">${[0,25,50,75,100].map(v=>`<span data-key="${key}" data-v="${v}">${v}%</span>`).join('')}</div></div><div class="flex flex-col items-end gap-1 shrink-0"><div class="flex items-center gap-1"><button type="button" class="score-step" data-key="${key}" data-d="-1" aria-label="Diminuir 1%">−</button><span class="score-pct" data-key="${key}">—</span><button type="button" class="score-step" data-key="${key}" data-d="1" aria-label="Aumentar 1%">+</button></div><span class="score-chip" data-key="${key}">Arraste para avaliar</span></div></div></div><div class="mb-2"><input class="obs-input w-full border rounded px-2 py-1 text-xs" placeholder="Observação" data-key="${key}"></div><div class="mb-1"><div class="flex items-center gap-2 flex-wrap"><label class="photo-btn cursor-pointer flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border rounded-lg bg-white hover:bg-gray-100" data-key="${key}"><i data-lucide="camera" class="w-3.5 h-3.5"></i> <span class="photo-btn-label">Foto (0/3)</span><input type="file" accept="image/*" capture="environment" class="photo-input hidden" data-key="${key}"></label></div><div class="photo-thumbs flex gap-2 flex-wrap mt-2" data-key="${key}"></div><p class="photo-status text-[11px] text-gray-400 mt-1 hidden" data-key="${key}"></p></div>`;
       section.appendChild(row);
     });
     container.appendChild(section);
   });
-  container.querySelectorAll('.response-btn').forEach(btn=>{btn.addEventListener('click',()=>{
-    const key=btn.dataset.key;const val=btn.dataset.val;
-    auditResponses[key].response=val;
-    btn.parentElement.querySelectorAll('.response-btn').forEach(b=>b.classList.remove('sel-atende','sel-parcial','sel-nao'));
-    btn.classList.add(val==='atende'?'sel-atende':val==='parcial'?'sel-parcial':'sel-nao');
-  })});
+  const setScore=(key,v)=>{
+    v=Math.max(0,Math.min(100,Math.round(+v)));
+    const k=cssEscape(key);
+    const wrap=container.querySelector(`.score-wrap[data-key="${k}"]`);
+    const slider=container.querySelector(`.score-slider[data-key="${k}"]`);
+    const pct=container.querySelector(`.score-pct[data-key="${k}"]`);
+    const chip=container.querySelector(`.score-chip[data-key="${k}"]`);
+    const cat=categoryFromScore(v);const st=SCORE_STYLE[cat];
+    auditResponses[key].score=v;auditResponses[key].response=cat;
+    slider.value=v;wrap.classList.remove('untouched');
+    pct.textContent=v+'%';pct.style.color=st.color;
+    chip.textContent=st.label;chip.style.background=st.bg;chip.style.color=st.color;
+    slider.style.setProperty('--thumb',st.color);
+    slider.style.background=`linear-gradient(to right,${st.color} 0%,${st.color} ${v}%,#e5e7eb ${v}%,#e5e7eb 100%)`;
+  };
+  container.querySelectorAll('.score-slider').forEach(sl=>sl.addEventListener('input',()=>setScore(sl.dataset.key,sl.value)));
+  container.querySelectorAll('.score-ticks span').forEach(t=>t.addEventListener('click',()=>setScore(t.dataset.key,t.dataset.v)));
+  container.querySelectorAll('.score-step').forEach(b=>b.addEventListener('click',()=>{
+    const cur=auditResponses[b.dataset.key].score;
+    setScore(b.dataset.key,cur===null?(+b.dataset.d>0?1:0):cur+(+b.dataset.d));
+  }));
   container.querySelectorAll('.obs-input').forEach(inp=>{inp.addEventListener('input',()=>{auditResponses[inp.dataset.key].observation=inp.value})});
   container.querySelectorAll('.photo-input').forEach(inp=>{inp.addEventListener('change',async(e)=>{
     const key=inp.dataset.key;
@@ -593,14 +738,13 @@ document.getElementById('finish-audit-btn').addEventListener('click',async()=>{
   keys.forEach(k=>{
     const eid=auditResponses[k].entity_id;
     const crit=getCriteria().find(c=>c.entity_id===eid);if(!crit)return;
-    const r=auditResponses[k].response;
-    const score=r==='atende'?100:r==='parcial'?50:0;
+    const score=scoreOf(auditResponses[k]);
     pillarScores[crit.senso].total+=score;pillarScores[crit.senso].count++;
   });
   const pillarAvgs={};PILLARS.forEach(p=>{pillarAvgs[p]=pillarScores[p].count>0?pillarScores[p].total/pillarScores[p].count:0});
-  const typeAvg=keys.length>0?keys.reduce((s,k)=>{const r=auditResponses[k].response;return s+(r==='atende'?100:r==='parcial'?50:0)},0)/keys.length:0;
+  const typeAvg=keys.length>0?keys.reduce((s,k)=>s+scoreOf(auditResponses[k]),0)/keys.length:0;
 
-  const responsesClean={};keys.forEach(k=>{responsesClean[k]={response:auditResponses[k].response,observation:auditResponses[k].observation,photos:auditResponses[k].photos||[],entity_id:auditResponses[k].entity_id}});
+  const responsesClean={};keys.forEach(k=>{responsesClean[k]={response:auditResponses[k].response,score:auditResponses[k].score,observation:auditResponses[k].observation,photos:auditResponses[k].photos||[],entity_id:auditResponses[k].entity_id}});
   const photoCount=keys.reduce((sum,k)=>sum+((auditResponses[k].photos||[]).length),0);
   const auditNumber=getAudits().length+1;
   const isCommon=currentAuditData.auditType==='Área Comum';
@@ -608,6 +752,7 @@ document.getElementById('finish-audit-btn').addEventListener('click',async()=>{
   const record={
     type:'audit',entity_id:uid(),audit_number:auditNumber,audit_date:currentAuditData.date,
     department:isCommon?'Área Comum':currentAuditData.dept||'',
+    department_id:isCommon?'':((getDepts().find(d=>d.name===currentAuditData.dept)||{}).entity_id||''),
     auditor:currentAuditData.auditor||'',audit_type:currentAuditData.auditType||'',
     overall_average:parseFloat((Math.round(typeAvg*100)/100).toFixed(2)),
     office_average:isCommon?0:parseFloat((Math.round(typeAvg*100)/100).toFixed(2)),
@@ -757,10 +902,10 @@ function openReport(audit){
         const eid=responses[k].entity_id;
         const crit=allData.find(c=>c.type==='criterion'&&c.entity_id===eid);
         const r=responses[k];
-        const rL=r.response==='atende'?'✅':r.response==='parcial'?'🟡':'❌';
+        const rL=(r.response==='atende'?'✅':r.response==='parcial'?'🟡':'❌')+' '+scoreOf(r)+'%';
         const photos=(r.photos&&r.photos.length)?r.photos:(r.photo?[r.photo]:[]);
         const thumbs=photos.length?`<div class="flex gap-1 mt-1">${photos.map(p=>`<img src="${p}" class="w-10 h-10 object-cover rounded border">`).join('')}</div>`:'';
-        html+=`<div class="p-2 bg-gray-50 rounded text-xs"><div class="flex justify-between items-center"><span><strong>${crit?crit.item_number:''}</strong> ${crit?crit.question:eid}</span><span>${rL}${r.observation?' · '+r.observation:''}</span></div>${thumbs}</div>`
+        html+=`<div class="p-2 bg-gray-50 rounded text-xs"><div class="flex justify-between items-center"><span><strong>${crit?crit.item_number:''}</strong> ${crit&&crit.ambiente?`<span class="ambiente-tag">${crit.ambiente}</span> `:''}${crit?crit.question:eid}</span><span>${rL}${r.observation?' · '+r.observation:''}</span></div>${thumbs}</div>`
       });
       html+=`</div>`;
     }
@@ -818,6 +963,182 @@ document.getElementById('save-config-btn').addEventListener('click',async()=>{
 document.getElementById('dash-pdf-btn').addEventListener('click',()=>generateDashboardPDF(document.getElementById('dept-select-dash').value));
 
 // ===== PDF (auditoria individual, com critérios completos e observações) =====
+
+// =====================================================================
+// PDF · ESTILO PREMIUM (cores da logo: verde-escuro e dourado)
+// Usado pelo PDF do Dashboard e pelo PDF da verificação.
+// =====================================================================
+const PREM={green:'#0F3D2E',gold:'#B98A22',cream:'#F7F3E8',line:'#E8E2D0',grid:'#F3F0E8',ink:'#17202A',mute:'#6B7280'};
+function premStatus(v){
+  const otimo=parseFloat(getConfig('otimo','95')),bom=parseFloat(getConfig('bom','80')),regular=parseFloat(getConfig('regular','60'));
+  if(v>=otimo)return{label:'Ótimo',color:'#15803D'};
+  if(v>=bom)return{label:'Bom',color:'#2563EB'};
+  if(v>=regular)return{label:'Regular',color:'#D97706'};
+  return{label:'Ruim',color:'#DC2626'};
+}
+function premEsc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function premLogo(){
+  if(getCurrentCompanySlug()==='royal-cargo')return `<img src="${location.origin}/static/img/logo-missao-simplificar.png" alt="Missão Simplificar" style="height:62px;width:auto;display:block">`;
+  return `<div style="display:flex;align-items:center;gap:9px"><div style="width:36px;height:36px;border-radius:50%;border:3px solid ${PREM.gold};color:${PREM.gold};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px">✓</div><div><div style="font-size:15px;font-weight:800;letter-spacing:.4px;color:${PREM.green}">MISSÃO SIMPLIFICAR</div><div style="font-size:8px;letter-spacing:1.8px;color:${PREM.gold};font-weight:700">${premEsc((currentUserInfo&&currentUserInfo.company&&currentUserInfo.company.name)||'').toUpperCase()}</div></div></div>`;
+}
+function premSensosTable(scores){
+  return `<table class="pt-sensos">${PILLARS.map((p,i)=>{const v=parseFloat(scores[i])||0,st=premStatus(v);
+    return `<tr><td class="pt-sn">${p}</td><td class="pt-bar"><div class="pt-track"><div style="width:${Math.min(100,Math.max(0,v))}%;background:${st.color}"></div></div></td><td class="pt-val">${fmtPct(v)}</td><td class="pt-st" style="color:${st.color}"><span class="pt-dot" style="background:${st.color}"></span>${st.label}</td></tr>`}).join('')}</table>`;
+}
+function premChart(audits,perVerification){
+  const list=[...audits].sort((a,b)=>(a.audit_timestamp||a.audit_date||'').localeCompare(b.audit_timestamp||b.audit_date||''));
+  const mn3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  let pts;
+  if(perVerification)pts=list.map(a=>({label:fmtDateBr(a.audit_date).slice(0,5),v:parseFloat(a.overall_average)||0}));
+  else{const by={};list.forEach(a=>{const k=(a.audit_date||'').slice(0,7);if(k)(by[k]=by[k]||[]).push(parseFloat(a.overall_average)||0)});
+    pts=Object.keys(by).sort().map(k=>({label:mn3[parseInt(k.slice(5,7),10)-1]+'/'+k.slice(2,4),v:by[k].reduce((t,x)=>t+x,0)/by[k].length}))}
+  pts=pts.slice(-12);
+  if(pts.length<2)return '<p class="pt-empty">Ainda não há verificações suficientes para mostrar a evolução (são necessárias pelo menos 2).</p>';
+  const bom=parseFloat(getConfig('bom','80')),regular=parseFloat(getConfig('regular','60'));
+  const mn=Math.max(0,Math.floor((Math.min(...pts.map(p=>p.v),regular)-10)/10)*10),mx=100;
+  const W=560,H=170,L=34,R=18,T=18,B=22;
+  const x=i=>L+i*(W-L-R)/(pts.length-1),y=v=>T+(mx-Math.max(mn,Math.min(mx,v)))*(H-T-B)/(mx-mn);
+  let h='';
+  for(let t=mn;t<=100;t+=10)h+=`<line x1="${L}" y1="${y(t)}" x2="${W-R}" y2="${y(t)}" stroke="${PREM.grid}" stroke-width="1"/><text x="${L-6}" y="${y(t)+3}" text-anchor="end" font-size="8" fill="#9CA3AF">${t}%</text>`;
+  h+=`<line x1="${L}" y1="${y(bom)}" x2="${W-R}" y2="${y(bom)}" stroke="${PREM.gold}" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+  h+=`<polyline points="${pts.map((p,i)=>`${x(i)},${y(p.v)}`).join(' ')}" fill="none" stroke="${PREM.green}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p,i)=>{const c=premStatus(p.v).color,last=i===pts.length-1;
+    h+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="${last?6:4.6}" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${x(i)}" y="${y(p.v)-10}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${PREM.ink}">${fmtPct(p.v)}</text><text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="8" fill="#9CA3AF">${p.label}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${h}</svg><div class="pt-legend">${[['Ótimo','#15803D'],['Bom','#2563EB'],['Regular','#D97706'],['Ruim','#DC2626']].map(l=>`<span><span class="pt-dot" style="background:${l[1]}"></span>${l[0]}</span>`).join('')}<span><span style="display:inline-block;width:14px;border-top:1.5px dashed ${PREM.gold};vertical-align:middle;margin-right:4px"></span>Meta ${bom}%</span></div>`;
+}
+function premBadges(earned,total,title,subFn){
+  const body=earned.length?earned.map(b=>{const t=tierForCount(b.count);return `<div class="pt-medal"><div class="pt-medal-c${t?` tier-${t.key}`:''}">${b.icon}</div><p class="pt-medal-n">${premEsc(b.name)}</p><p class="pt-medal-s">${subFn(b)}</p></div>`}).join(''):'<p class="pt-empty" style="text-align:left;padding:4px 0">Nenhum selo conquistado ainda neste recorte.</p>';
+  return `<div class="pt-badges"><p class="pt-sec" style="margin-top:0">${premEsc(title)}${total?` · ${earned.length} de ${total}`:''}</p><div class="pt-medals">${body}</div></div>`;
+}
+const PREM_CSS=`*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@page{size:A4 portrait;margin:9mm 11mm}
+body{font-family:'DM Sans',Arial,sans-serif;color:${PREM.ink};font-size:11px;line-height:1.4}
+.pt-page{min-height:279mm;display:flex;flex-direction:column}
+.pt-break{page-break-before:always}
+.pt-bar-top{height:6px;background:${PREM.green};border-radius:2px;margin-bottom:14px}
+.pt-head{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:12px;border-bottom:1px solid ${PREM.line}}
+.pt-head-r{text-align:right;font-size:9.5px;color:${PREM.mute};line-height:1.6}
+.pt-head-r b{display:block;font-size:13px;color:${PREM.green};font-weight:800}
+.pt-sum{display:grid;grid-template-columns:175px 1fr;gap:20px;padding:16px 0;border-bottom:1px solid ${PREM.line}}
+.pt-score{background:${PREM.cream};border-radius:10px;padding:13px 15px}
+.pt-lbl{font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:${PREM.gold};font-weight:800}
+.pt-big{font-size:36px;font-weight:800;color:${PREM.green};line-height:1.1;margin-top:3px;letter-spacing:-.5px}
+.pt-stat{font-size:11px;font-weight:800;margin-top:4px}
+.pt-kv{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;align-content:center}
+.pt-kv .k{font-size:8.5px;letter-spacing:.9px;text-transform:uppercase;color:#9CA3AF;font-weight:700}
+.pt-kv .v{font-size:12.5px;font-weight:800;margin-top:1px}
+.pt-sec{font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:${PREM.gold};font-weight:800;margin:16px 0 6px}
+.pt-sensos{width:100%;border-collapse:collapse}
+.pt-sensos td{padding:8px 0;border-bottom:1px solid ${PREM.grid};vertical-align:middle}
+.pt-sn{width:24%;font-weight:800;font-size:11.5px}
+.pt-bar{width:48%;padding-right:16px!important}
+.pt-track{height:6px;border-radius:999px;background:${PREM.grid};overflow:hidden}
+.pt-track div{height:100%;border-radius:999px}
+.pt-val{width:12%;text-align:right;font-weight:800;font-size:11.5px}
+.pt-st{width:16%;text-align:right;font-weight:800;font-size:10.5px}
+.pt-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.pt-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:8.5px;color:${PREM.mute};margin-top:2px}
+.pt-empty{font-size:9.5px;color:#9CA3AF;font-style:italic;padding:18px 0;text-align:center}
+.pt-badges{margin-top:16px;border:1px solid ${PREM.line};border-radius:10px;padding:12px 14px;page-break-inside:avoid}
+.pt-medals{display:grid;grid-template-columns:repeat(8,1fr);gap:10px 6px}
+.pt-medal{text-align:center}
+.pt-medal-c{width:34px;height:34px;border-radius:50%;margin:0 auto 4px;background:linear-gradient(135deg,#F3E6C0,#D4AF37);display:flex;align-items:center;justify-content:center;font-size:16px;border:2.5px solid ${PREM.line}}
+.pt-medal-c img{width:62%;height:62%}
+.pt-medal-c.tier-bronze{border-color:#cd7f32}.pt-medal-c.tier-prata{border-color:#a8adb4}.pt-medal-c.tier-ouro{border-color:#C9A227}.pt-medal-c.tier-diamante{border-color:#4FC3F7}
+.pt-medal-n{font-size:7.6px;font-weight:800;line-height:1.15}
+.pt-medal-s{font-size:7px;color:${PREM.gold};font-weight:700;margin-top:1px}
+.pt-foot{margin-top:auto;padding-top:9px;border-top:1px solid ${PREM.line};display:flex;justify-content:space-between;font-size:8.5px;color:#9CA3AF}
+.pt-title{font-size:15px;font-weight:800;color:${PREM.green};margin-bottom:4px}
+.pt-crit-sec{margin-top:14px;page-break-inside:auto}
+.pt-crit-h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:${PREM.green};padding-bottom:5px;border-bottom:1.5px solid ${PREM.gold};margin-bottom:6px}
+.pt-crit{border:1px solid ${PREM.line};border-left:4px solid #CBD5E1;border-radius:6px;padding:8px 11px;margin-bottom:5px;page-break-inside:avoid}
+.pt-crit-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:10px}
+.pt-chip{flex-shrink:0;font-size:8.5px;font-weight:800;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.pt-obs{font-size:8.8px;color:${PREM.mute};margin-top:3px;padding-left:8px;border-left:2px solid ${PREM.line}}
+.pt-photos{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.pt-photos img{max-width:150px;max-height:110px;border-radius:6px;border:1px solid ${PREM.line};object-fit:cover}`;
+function premDoc(title,pages){
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${premEsc(title)}</title><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"><style>${PREM_CSS}</style></head><body>${pages}</body></html>`;
+}
+function premFooter(){return `<div class="pt-foot"><span>Missão Simplificar · Em contribuição aos ODS 8 e 12</span><span>Gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span></div>`}
+function premLevelFor(depts){
+  if(typeof BADGES==='undefined')return null;
+  const ratios=depts.map(d=>{const st=computeAllBadgeStatuses(d);return BADGES.filter(b=>st[b.id]&&st[b.id].unlocked).length/BADGES.length});
+  const ratio=ratios.length?ratios.reduce((a,b)=>a+b,0)/ratios.length:0;
+  let cur=DASHBOARD_LEVELS[0];DASHBOARD_LEVELS.forEach(l=>{if(ratio>=l.min)cur=l});
+  return `${cur.icon} ${cur.label.charAt(0)}${cur.label.slice(1).toLowerCase()}`;
+}
+
+// ===== PDF: peças no visual novo (mesmo do Dashboard) =====
+const PDF_SENSOS=[
+  {name:'Utilização',color:'#F5A300',soft:'#FFF4DB',icon:'▦'},
+  {name:'Limpeza',color:'#00A3D7',soft:'#E0F6FD',icon:'✦'},
+  {name:'Padronização',color:'#E6397D',soft:'#FDE7F0',icon:'▤'},
+  {name:'Disciplina',color:'#14B866',soft:'#E3F8EC',icon:'◈'}
+];
+function pdfBrandMark(){
+  if(getCurrentCompanySlug()==='royal-cargo')return `<img src="${location.origin}/static/img/logo-missao-simplificar.png" alt="Missão Simplificar" style="height:58px;width:auto;display:block">`;
+  return '<div class="brand-mark">MS</div>';
+}
+function pdfSensoCards(scores){
+  return PDF_SENSOS.map((sn,i)=>{const v=parseFloat(scores[i])||0,st=dashStatus(v);
+    return `<div class="metric-card"><div class="metric-header"><div class="metric-icon" style="background:${sn.soft};color:${sn.color}">${sn.icon}</div><div class="metric-label">${sn.name}</div><div style="margin-left:auto;font-size:17px;line-height:1">${st.emoji}</div></div><div class="metric-value" style="color:#17202A">${fmtPct(v)}</div><div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,Math.max(0,v))}%;background:${st.line}"></div></div><span class="pdf-chip" style="background:${st.bg};color:${st.fg}">${st.label}</span></div>`}).join('');
+}
+// Gráfico do PDF: faixas de Configurações, meta (Bom), rostinho e valor em cada ponto.
+function pdfEvoChart(audits,perVerification){
+  const list=[...audits].sort((a,b)=>(a.audit_timestamp||a.audit_date||'').localeCompare(b.audit_timestamp||b.audit_date||''));
+  const mn3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  let pts;
+  if(perVerification)pts=list.map(a=>({label:fmtDateBr(a.audit_date).slice(0,5),v:parseFloat(a.overall_average)||0}));
+  else{const by={};list.forEach(a=>{const k=(a.audit_date||'').slice(0,7);if(k)(by[k]=by[k]||[]).push(parseFloat(a.overall_average)||0)});
+    pts=Object.keys(by).sort().map(k=>({label:mn3[parseInt(k.slice(5,7),10)-1]+'/'+k.slice(2,4),v:by[k].reduce((t,x)=>t+x,0)/by[k].length}))}
+  pts=pts.slice(-12);
+  if(pts.length<2)return '<p class="evo-empty">Ainda não há verificações suficientes para mostrar a evolução (são necessárias pelo menos 2).</p>';
+  const otimo=parseFloat(getConfig('otimo','95')),bom=parseFloat(getConfig('bom','80')),regular=parseFloat(getConfig('regular','60'));
+  const mn=Math.max(0,Math.floor((Math.min(...pts.map(p=>p.v),regular)-10)/10)*10),mx=100;
+  const W=480,H=170,L=32,R=10,T=18,B=20;
+  const x=i=>L+i*(W-L-R)/(pts.length-1),y=v=>T+(mx-Math.max(mn,Math.min(mx,v)))*(H-T-B)/(mx-mn);
+  let h='';for(let t=mn;t<=100;t+=10)h+=`<line x1="${L}" y1="${y(t)}" x2="${W-R}" y2="${y(t)}" stroke="#F1F2F4" stroke-width="1"/>`;
+  [...new Set([mn,regular,bom,100])].forEach(t=>{h+=`<text x="${L-4}" y="${y(t)+3}" text-anchor="end" font-size="7.5" fill="#6B7280" font-weight="700">${t}%</text>`});
+  h+=`<line x1="${L}" y1="${y(bom)}" x2="${W-R}" y2="${y(bom)}" stroke="#17202A" stroke-opacity=".45" stroke-width="1" stroke-dasharray="4 3"/><text x="${L+4}" y="${y(bom)+9}" text-anchor="start" font-size="8" font-weight="800" fill="#17202A" fill-opacity=".7">Meta ${bom}%</text>`;
+  const line=pts.map((p,i)=>`${x(i)},${y(p.v)}`).join(' ');
+  h+=`<polyline points="${line}" fill="none" stroke="#2451F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  let best=0;pts.forEach((p,i)=>{if(p.v>pts[best].v)best=i});
+  pts.forEach((p,i)=>{h+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="9" fill="#fff" stroke="${dashStatus(p.v).line}" stroke-width="${i===pts.length-1?2.6:2}"/><text x="${x(i)}" y="${y(p.v)+3.6}" text-anchor="middle" font-size="10">${dashStatus(p.v).emoji}</text><text x="${x(i)}" y="${y(p.v)-13}" text-anchor="middle" font-size="7.5" font-weight="800" fill="#17202A">${fmtPct(p.v)}</text><text x="${x(i)}" y="${H-5}" text-anchor="middle" font-size="7.5" fill="#6B7280" font-weight="700">${p.label}</text>`;
+    if(i===best)h+=`<text x="${x(i)+9}" y="${y(p.v)-7}" font-size="9">⭐</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${h}</svg><div class="pdf-legend"><span><i style="background:#fff;border:2px solid #16A34A;border-radius:50%"></i>Ótimo</span><span><i style="background:#fff;border:2px solid #2563EB;border-radius:50%"></i>Bom</span><span><i style="background:#fff;border:2px solid #F59E0B;border-radius:50%"></i>Regular</span><span><i style="background:#fff;border:2px solid #EF4444;border-radius:50%"></i>Ruim</span><span>⭐ melhor resultado</span></div>`;
+}
+// Sobrescreve o visual antigo (verde-escuro) pelo novo (branco + azul royal).
+const PDF_THEME_CSS=`
+.header{border-bottom:3px solid #2451F5}
+.header .brand-mark{background:#2451F5;color:#fff}
+.header h1{color:#17202A}
+.hero{background:#fff;border:1.5px solid #E6E8EC;color:#17202A}
+.hero-left .dept-tag{background:#E9EEFF;border-color:#E9EEFF;color:#2451F5}
+.hero-left h2{font-size:17px;font-weight:800;color:#17202A}
+.hero-left h2 em{font-style:normal;color:#2451F5}
+.hero-left p{color:#6B7280}
+.hero-level{background:#FFF5E8;border:none}
+.hero-level-lbl{color:#8A4B00}
+.hero-level-val{color:#17202A}
+.hero-right .value{color:#17202A}
+.metric-card{background:#fff;border-color:#E6E8EC}
+.metric-icon{font-size:12px}
+.pdf-chip{display:inline-block;font-size:8.5px;font-weight:800;padding:2px 9px;border-radius:999px}
+.pdf-legend{display:flex;gap:10px;flex-wrap:wrap;font-size:7.8px;color:#6B7280;font-weight:600;margin-top:3px}
+.pdf-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;border:1px solid;margin-right:3px;vertical-align:-1px}
+.donut-card,.side-info-card{background:#fff;border-color:#E6E8EC}
+.title{color:#17202A}
+.criteria-title{display:flex;align-items:center;gap:7px;color:#17202A;font-size:12.5px;font-weight:800;border-bottom:2px solid #E6E8EC}
+.crit-dot{width:9px;height:9px;border-radius:3px;display:inline-block}
+.criteria-item{background:#fff;border:1px solid #E6E8EC;border-left:4px solid #CBD5E1;border-radius:6px;font-size:9.5px}
+.criteria-item.atende{border-left-color:#16A34A;background:#fff}
+.criteria-item.parcial{border-left-color:#F59E0B;background:#fff}
+.criteria-item.nao{border-left-color:#EF4444;background:#fff}
+.crit-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.crit-chip{flex-shrink:0;font-size:8.5px;font-weight:800;padding:2px 9px;border-radius:999px;white-space:nowrap}
+`;
+
 function generatePDF(audit){
   const cls=classify(audit.overall_average||0);
   const empresa=getConfig('empresa_nome','MISSÃO SIMPLIFICAR');
@@ -835,7 +1156,7 @@ function generatePDF(audit){
       if(!crit)return;
       const r=responses[k];
       const photos=(r.photos&&r.photos.length)?r.photos:(r.photo?[r.photo]:[]);
-      criteriaByPillar[crit.senso].push({item:crit.item_number,question:crit.question,response:r.response,observation:r.observation,photos});
+      criteriaByPillar[crit.senso].push({item:crit.item_number,question:(crit.ambiente?`[${crit.ambiente}] `:'')+crit.question,response:r.response,score:scoreOf(r),observation:r.observation,photos});
     });
   }catch(e){console.error('Erro ao processar critérios do PDF:',e)}
 
@@ -875,6 +1196,8 @@ function generatePDF(audit){
     evoSvg='<p class="evo-empty">Histórico insuficiente (mín. 2 meses com verificações) para exibir a evolução.</p>';
   }
 
+  evoSvg=pdfEvoChart(evoAudits,audit.audit_type==='Escritório');
+
   // ---- Selos conquistados pelo departamento desta auditoria ----
   let earnedBadges=[],totalBadgesCount=0;
   if(typeof BADGES!=='undefined'&&typeof computeAllBadgeStatuses==='function'&&deptForReport){
@@ -887,146 +1210,36 @@ function generatePDF(audit){
     `<div class="medal"><div class="medal-circle${tierForCount(b.count)?` tier-${tierForCount(b.count).key}`:''}">${b.icon}</div><p class="medal-name">${b.name}</p><p class="medal-count">${b.count}x conquistado</p></div>`
   ).join(''):'<p class="badges-empty">Nenhum selo conquistado ainda por este departamento. Continue evoluindo nas verificações! 🚀</p>';
 
-  let html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Relatório da Verificação #${audit.audit_number}</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<style>
-*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@page{size:A4 portrait;margin:9mm 11mm}
-html,body{height:100%}
-body{font-family:'DM Sans',Arial,sans-serif;color:#1f2937;line-height:1.35;font-size:12.5px}
-.page{min-height:279mm;display:flex;flex-direction:column}
-.page-break{page-break-before:always}
-
-.header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #10261D;padding-bottom:10px;margin-bottom:12px}
-.header .brand{display:flex;align-items:center;gap:10px}
-.header .brand-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#10261D,#1B4332);color:#58D68D;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px}
-.header h1{font-size:18px;font-weight:800;color:#10261D;letter-spacing:.3px}
-.header .sub{font-size:9.5px;color:#6b7280;font-weight:600;margin-top:1px}
-.header .meta{text-align:right;font-size:9px;color:#6b7280;font-weight:600;line-height:1.5}
-.header .meta strong{color:#374151}
-
-.hero{background:linear-gradient(135deg,#10261D,#1B4332);border-radius:13px;padding:16px 20px;color:#fff;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:14px}
-.hero-left{flex:1}
-.hero-left .dept-tag{display:inline-block;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);padding:3px 11px;border-radius:999px;font-size:9.5px;font-weight:700;margin-bottom:6px}
-.hero-left h2{font-size:14.5px;font-weight:700;color:rgba(255,255,255,.85)}
-.hero-left p{font-size:9.5px;color:rgba(255,255,255,.6);margin-top:3px}
-.hero-right{text-align:center;flex-shrink:0}
-.hero-right .emoji{font-size:27px;line-height:1}
-.hero-right .value{font-size:29px;font-weight:900;line-height:1.1}
-.hero-right .pill{display:inline-block;margin-top:3px;background:rgba(255,255,255,.15);padding:3px 12px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:.5px}
-
-.section-label{font-size:9px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#6b7280;margin:0 0 7px 2px}
-
-.main-grid{display:grid;grid-template-columns:1fr 215px;gap:12px;margin-bottom:12px}
-.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px}
-.metric-card{border:1px solid #e5e7eb;border-radius:11px;padding:12px;background:#fafafa}
-.metric-header{display:flex;align-items:center;gap:7px;margin-bottom:8px}
-.metric-icon{width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;flex-shrink:0}
-.metric-label{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:#374151}
-.metric-value{font-size:21px;font-weight:900;margin-bottom:7px}
-.progress-bar{width:100%;height:7px;background:#eceff2;border-radius:4px;overflow:hidden;margin-bottom:6px}
-.progress-fill{height:100%;border-radius:4px}
-.metric-classification{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
-
-.evo-card{border:1px solid #e5e7eb;border-radius:11px;padding:12px 12px 6px;background:#fff}
-.evo-empty{font-size:9.5px;color:#9ca3af;font-style:italic;padding:20px 0;text-align:center}
-
-.side-col{display:flex;flex-direction:column;gap:9px}
-.side-info-card{border:1px solid #e5e7eb;border-radius:11px;padding:11px 13px;background:#fafafa}
-.side-info-label{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:#6b7280;margin-bottom:3px}
-.side-info-value{font-size:13.5px;font-weight:900;color:#1f2937}
-
-.badges-section{border:2px solid #f3f4f6;border-radius:13px;padding:14px 18px;background:linear-gradient(180deg,#fffdf5,#fff);page-break-inside:avoid}
-.badges-section-title{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:900;color:#92400e;margin-bottom:11px;letter-spacing:.2px}
-.badges-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px 6px}
-.medal{text-align:center}
-.medal-circle{width:36px;height:36px;border-radius:50%;margin:0 auto 5px;background:linear-gradient(135deg,#e9d189,#D4AF37);display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12),0 2px 6px rgba(212,175,55,.35);border:3px solid #e5e7eb}
-.medal-circle.tier-bronze{border-color:#cd7f32}
-.medal-circle.tier-prata{border-color:#a8adb4}
-.medal-circle.tier-ouro{border-color:#C9A227}
-.medal-circle.tier-diamante{border-color:#4FC3F7}
-.medal-name{font-size:7.8px;font-weight:800;color:#374151;line-height:1.15}
-.medal-count{font-size:7px;font-weight:700;color:#b45309;margin-top:1px}
-.badges-empty{font-size:10.5px;color:#9ca3af;font-style:italic}
-
-.footer{margin-top:12px;padding-top:9px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;font-size:8.5px;color:#9ca3af;font-weight:600}
-
-.title{text-align:center;font-size:18px;font-weight:800;color:#10261D;margin-bottom:16px;text-transform:uppercase}
-.criteria-section{margin-bottom:20px;page-break-inside:avoid}
-.criteria-title{font-size:12px;font-weight:700;color:#166534;margin-bottom:8px;border-bottom:2px solid #166534;padding-bottom:4px}
-.criteria-item{background:#f9fafb;border-left:4px solid #2D6A4F;padding:10px 12px;margin-bottom:6px;border-radius:4px;font-size:9px}
-.criteria-item.atende{border-left-color:#16a34a;background:#dcfce7}
-.criteria-item.parcial{border-left-color:#ca8a04;background:#fef9c3}
-.criteria-item.nao{border-left-color:#dc2626;background:#fee2e2}
-.criteria-obs{font-size:8px;color:#666;margin-top:2px;margin-left:16px;padding-left:8px;border-left:2px solid #ddd}
-.criteria-photo{margin-top:6px;margin-left:16px;display:flex;gap:6px;flex-wrap:wrap}
-.criteria-photo img{max-width:150px;max-height:110px;border-radius:6px;border:1px solid #ddd;object-fit:cover}
-.divider{height:1px;background:#e5e7eb;margin:16px 0}
-</style></head><body>
-
-<div class="page">
-  <div class="header">
-    <div class="brand">
-      <div class="brand-mark">MS</div>
-      <div><h1>${empresa}</h1><p class="sub">Relatório de Desempenho · Verificações 5S</p></div>
-    </div>
-    <div class="meta">
-      <p><strong>Verificação:</strong> #${audit.audit_number||'—'}</p>
-      <p><strong>Emitido em:</strong> ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p>
-    </div>
+  const showObs=getConfig('pdf_obs','true')==='true';
+  const ast=premStatus(parseFloat(audit.overall_average)||0);
+  const critPage=PILLARS.map(pillar=>{
+    const items=criteriaByPillar[pillar]||[];if(!items.length)return'';
+    return `<div class="pt-crit-sec"><div class="pt-crit-h">${pillar}</div>${items.map(item=>{
+      const c=item.response==='atende'?['#15803D','#DCFCE7','#166534','Atende']:item.response==='parcial'?['#D97706','#FEF3C7','#B45309','Parcial']:['#DC2626','#FEE2E2','#B91C1C','Não atende'];
+      const photos=(showPhotos&&item.photos&&item.photos.length)?`<div class="pt-photos">${item.photos.map(p=>`<img src="${p}">`).join('')}</div>`:'';
+      return `<div class="pt-crit" style="border-left-color:${c[0]}"><div class="pt-crit-row"><span><b>${premEsc(item.item)}</b> ${premEsc(item.question)}</span><span class="pt-chip" style="background:${c[1]};color:${c[2]}">${c[3]} · ${item.score}%</span></div>${showObs&&item.observation?`<div class="pt-obs"><b>Observação:</b> ${premEsc(item.observation)}</div>`:''}${photos}</div>`;
+    }).join('')}</div>`;
+  }).join('');
+  let html=premDoc(`Relatório da Verificação #${audit.audit_number}`,`<div class="pt-page">
+<div class="pt-bar-top"></div>
+<div class="pt-head">${premLogo()}<div class="pt-head-r"><b>Relatório da verificação #${premEsc(audit.audit_number||'—')}</b>Emitido em ${new Date().toLocaleDateString('pt-BR')}</div></div>
+<div class="pt-sum">
+  <div class="pt-score"><p class="pt-lbl">Média da verificação</p><div class="pt-big">${fmtPct(parseFloat(audit.overall_average)||0)}</div><div class="pt-stat" style="color:${ast.color}"><span class="pt-dot" style="background:${ast.color}"></span>${ast.label}</div></div>
+  <div class="pt-kv">
+    <div><p class="k">Departamento</p><p class="v">${premEsc(audit.department||'—')}</p></div>
+    <div><p class="k">Tipo</p><p class="v">${premEsc(audit.audit_type||'—')}</p></div>
+    <div><p class="k">Data</p><p class="v">${fmtDateBr(audit.audit_date)}</p></div>
+    <div><p class="k">Responsável</p><p class="v">${premEsc(audit.auditor||'—')}</p></div>
   </div>
-
-  <div class="hero">
-    <div class="hero-left">
-      <span class="dept-tag">${(deptForReport||'—').toUpperCase()}</span>
-      <h2>Como foi essa verificação?</h2>
-      <p>Verificação #${audit.audit_number||'—'} · ${audit.audit_date||'—'}</p>
-    </div>
-    <div class="hero-right">
-      <div class="emoji">${cls.emoji}</div>
-      <div class="value">${(audit.overall_average||0).toFixed(1)}%</div>
-      <div class="pill">${cls.text}</div>
-    </div>
-  </div>
-
-  <div class="main-grid">
-    <div>
-      <p class="section-label">Sensos Avaliados</p>
-      <div class="metrics">${PILLARS.map((p,i)=>{const pc=classify(scores[i]);const w=Math.min(Math.max(scores[i],0),100);return`<div class="metric-card"><div class="metric-header"><div class="metric-icon" style="background:${pc.color}">${PILLAR_ICONS[p]||''}</div><div class="metric-label">${p}</div></div><div class="metric-value" style="color:${pc.color}">${scores[i].toFixed(1)}%</div><div class="progress-bar"><div class="progress-fill" style="width:${w}%;background:${pc.color}"></div></div><div class="metric-classification" style="color:${pc.color}">${pc.emoji} ${pc.text}</div></div>`;}).join('')}</div>
-      <p class="section-label">Evolução Geral · ${deptForReport||'—'}</p>
-      <div class="evo-card">${evoSvg}</div>
-    </div>
-    <div class="side-col">
-      <div class="side-info-card"><p class="side-info-label">Tipo de Verificação</p><p class="side-info-value">${audit.audit_type||'—'}</p></div>
-      <div class="side-info-card"><p class="side-info-label">Departamento</p><p class="side-info-value">${deptForReport||'—'}</p></div>
-      <div class="side-info-card"><p class="side-info-label">Data</p><p class="side-info-value">${audit.audit_date||'—'}</p></div>
-      <div class="side-info-card"><p class="side-info-label">Responsável pela Verificação</p><p class="side-info-value">${audit.auditor||'—'}</p></div>
-    </div>
-  </div>
-
-  <div class="badges-section">
-    <div class="badges-section-title">🏅 Selos Conquistados · ${deptForReport||'—'}${totalBadgesCount?` <span style="font-weight:700;color:#a16207">(${earnedBadges.length} de ${totalBadgesCount})</span>`:''}</div>
-    <div class="badges-grid">${badgesHtml}</div>
-  </div>
-
-  <div class="footer"><span>${empresa} · Semana ODS na Prática · Em apoio ao ODS 12 e ao ODS 18</span><span>Gerado automaticamente em ${new Date().toLocaleDateString('pt-BR')}</span></div>
 </div>
-
-<div class="page page-break">
-<div class="title">Relatório da Verificação 5S</div>
-${Object.keys(criteriaByPillar).map(pillar=>{
-  const items=criteriaByPillar[pillar];
-  if(!items.length)return'';
-  return`<div class="criteria-section"><div class="criteria-title">● ${pillar}</div>${items.map(item=>{
-    const rClass=item.response==='atende'?'atende':item.response==='parcial'?'parcial':'nao';
-    const rLabel=item.response==='atende'?'✅ ATENDE':item.response==='parcial'?'🟡 PARCIAL':'❌ NÃO ATENDE';
-    const photosHtml=(showPhotos&&item.photos&&item.photos.length)?`<div class="criteria-photo">${item.photos.map(p=>`<img src="${p}">`).join('')}</div>`:'';
-    return`<div class="criteria-item ${rClass}"><span><strong>${item.item}</strong> ${item.question}</span> <strong>${rLabel}</strong>${item.observation?`<div class="criteria-obs"><strong>Observação:</strong> ${item.observation}</div>`:''}${photosHtml}</div>`;
-  }).join('')}</div>`;
-}).join('')}
-<div class="footer"><p><strong>${empresa}</strong> · Emitido em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p></div>
+<p class="pt-sec">Sensos avaliados</p>
+${premSensosTable(scores)}
+<p class="pt-sec">Evolução · ${premEsc(audit.audit_type==='Escritório'?(deptForReport||'—'):'Área comum')}</p>
+${premChart(evoAudits,true)}
+${deptForReport&&audit.audit_type==='Escritório'?premBadges(earnedBadges,totalBadgesCount,'Selos conquistados · '+deptForReport,b=>`${b.count}× conquistado`):''}
+${premFooter()}
 </div>
-</body></html>`;
+${critPage?`<div class="pt-page pt-break"><p class="pt-title">Checklist da verificação</p><p style="font-size:9.5px;color:${PREM.mute}">${premEsc(audit.department||audit.audit_type||'')} · ${fmtDateBr(audit.audit_date)}</p>${critPage}${premFooter()}</div>`:''}`);
 
   const blob=new Blob([html],{type:'text/html'});
   const url=URL.createObjectURL(blob);
@@ -1105,6 +1318,8 @@ function generateDashboardPDF(deptFilter){
     evoSvg='<p class="evo-empty">Histórico insuficiente (mín. 2 meses com verificações) para exibir a evolução.</p>';
   }
 
+  evoSvg=pdfEvoChart(evoAudits,!!deptFilter);
+
   // ---- Donut Média Geral ----
   const circ=2*Math.PI*46;
   const donutDash=(generalAvg/100)*circ;
@@ -1138,135 +1353,30 @@ function generateDashboardPDF(deptFilter){
     `<div class="medal"><div class="medal-circle${(deptFilter&&tierForCount(b.count))?` tier-${tierForCount(b.count).key}`:''}">${b.icon}</div><p class="medal-name">${b.name}</p><p class="medal-count">${deptFilter?`${b.count}x conquistado`:`${b.depts} depto${b.depts>1?'s':''}`}</p></div>`
   ).join(''):'<p class="badges-empty">Nenhum selo conquistado ainda neste recorte. Continue evoluindo nas verificações! 🚀</p>';
 
-  let html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Dashboard - ${empresa}</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<style>
-*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@page{size:A4 portrait;margin:9mm 11mm}
-html,body{height:100%}
-body{font-family:'DM Sans',Arial,sans-serif;color:#1f2937;line-height:1.35;font-size:12.5px}
-.page{min-height:279mm;display:flex;flex-direction:column}
-
-.header{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #10261D;padding-bottom:10px;margin-bottom:12px}
-.header .brand{display:flex;align-items:center;gap:10px}
-.header .brand-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#10261D,#1B4332);color:#58D68D;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px}
-.header h1{font-size:18px;font-weight:800;color:#10261D;letter-spacing:.3px}
-.header .sub{font-size:9.5px;color:#6b7280;font-weight:600;margin-top:1px}
-.header .meta{text-align:right;font-size:9px;color:#6b7280;font-weight:600;line-height:1.5}
-.header .meta strong{color:#374151}
-
-.hero{background:linear-gradient(135deg,#10261D,#1B4332);border-radius:13px;padding:16px 20px;color:#fff;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:14px}
-.hero-left{flex:1}
-.hero-left .dept-tag{display:inline-block;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);padding:3px 11px;border-radius:999px;font-size:9.5px;font-weight:700;margin-bottom:6px}
-.hero-left h2{font-size:14.5px;font-weight:700;color:rgba(255,255,255,.85)}
-.hero-left p{font-size:9.5px;color:rgba(255,255,255,.6);margin-top:3px}
-.hero-level{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 15px;text-align:center;flex-shrink:0}
-.hero-level-lbl{font-size:7.5px;font-weight:800;letter-spacing:1px;color:rgba(255,255,255,.55)}
-.hero-level-val{font-size:13.5px;font-weight:900;color:#fff;margin-top:2px;white-space:nowrap}
-.hero-right{text-align:center;flex-shrink:0}
-.hero-right .emoji{font-size:27px;line-height:1}
-.hero-right .value{font-size:29px;font-weight:900;line-height:1.1}
-.hero-right .pill{display:inline-block;margin-top:3px;background:rgba(255,255,255,.15);padding:3px 12px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:.5px}
-
-.section-label{font-size:9px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#6b7280;margin:0 0 7px 2px}
-
-.main-grid{display:grid;grid-template-columns:1fr 215px;gap:12px;margin-bottom:12px}
-.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px}
-.metric-card{border:1px solid #e5e7eb;border-radius:11px;padding:12px;background:#fafafa}
-.metric-header{display:flex;align-items:center;gap:7px;margin-bottom:8px}
-.metric-icon{width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;flex-shrink:0}
-.metric-label{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:#374151}
-.metric-value{font-size:21px;font-weight:900;margin-bottom:7px}
-.progress-bar{width:100%;height:7px;background:#eceff2;border-radius:4px;overflow:hidden;margin-bottom:6px}
-.progress-fill{height:100%;border-radius:4px}
-.metric-classification{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
-
-.evo-card{border:1px solid #e5e7eb;border-radius:11px;padding:12px 12px 6px;background:#fff}
-.evo-empty{font-size:9.5px;color:#9ca3af;font-style:italic;padding:20px 0;text-align:center}
-
-.side-col{display:flex;flex-direction:column;gap:9px}
-.donut-card{border:1px solid #e5e7eb;border-radius:11px;padding:14px;text-align:center;display:flex;flex-direction:column;align-items:center;background:#fafafa}
-.donut-wrap{position:relative;width:105px;height:105px;margin-bottom:6px}
-.donut-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:${cls.color}}
-.donut-sub{font-size:9.5px;font-weight:800;color:${cls.color}}
-.side-info-card{border:1px solid #e5e7eb;border-radius:11px;padding:10px 12px;display:flex;align-items:center;gap:9px;background:#fafafa}
-.side-info-icon{width:27px;height:27px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
-.side-info-label{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:#6b7280}
-.side-info-value{font-size:14.5px;font-weight:900;color:#1f2937}
-.side-info-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.side-info-row .side-info-card{flex-direction:column;text-align:center;align-items:center;padding:9px 5px}
-.side-info-row .side-info-value{font-size:12px}
-
-.badges-section{border:2px solid #f3f4f6;border-radius:13px;padding:14px 18px;background:linear-gradient(180deg,#fffdf5,#fff);page-break-inside:avoid}
-.badges-section-title{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:900;color:#92400e;margin-bottom:11px;letter-spacing:.2px}
-.badges-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px 6px}
-.medal{text-align:center}
-.medal-circle{width:36px;height:36px;border-radius:50%;margin:0 auto 5px;background:linear-gradient(135deg,#e9d189,#D4AF37);display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12),0 2px 6px rgba(212,175,55,.35);border:3px solid #e5e7eb}
-.medal-circle.tier-bronze{border-color:#cd7f32}
-.medal-circle.tier-prata{border-color:#a8adb4}
-.medal-circle.tier-ouro{border-color:#C9A227}
-.medal-circle.tier-diamante{border-color:#4FC3F7}
-.medal-name{font-size:7.8px;font-weight:800;color:#374151;line-height:1.15}
-.medal-count{font-size:7px;font-weight:700;color:#b45309;margin-top:1px}
-.badges-empty{font-size:10.5px;color:#9ca3af;font-style:italic}
-
-.footer{margin-top:12px;padding-top:9px;border-top:1px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;font-size:8.5px;color:#9ca3af;font-weight:600}
-</style></head><body><div class="page">
-
-<div class="header">
-  <div class="brand">
-    <div class="brand-mark">MS</div>
-    <div><h1>${empresa}</h1><p class="sub">Relatório de Desempenho · Verificações 5S</p></div>
-  </div>
-  <div class="meta">
-    <p><strong>Departamento:</strong> ${deptFilter||'Todos os Departamentos'}</p>
-    <p><strong>Emitido em:</strong> ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</p>
+  const periodSel=document.getElementById('dash-season-select');
+  const periodTxt=periodSel&&periodSel.selectedIndex>=0?periodSel.options[periodSel.selectedIndex].text:'Todo o período';
+  const gst=premStatus(generalAvg);
+  const level=premLevelFor(deptFilter?[deptFilter]:getDepts().map(d=>d.name));
+  let html=premDoc(`Dashboard - ${deptFilter||'Todos os setores'}`,`<div class="pt-page">
+<div class="pt-bar-top"></div>
+<div class="pt-head">${premLogo()}<div class="pt-head-r"><b>Relatório de desempenho 5S</b>${premEsc(deptFilter||'Todos os setores')} · ${premEsc(periodTxt)}</div></div>
+<div class="pt-sum">
+  <div class="pt-score"><p class="pt-lbl">Média geral</p><div class="pt-big">${fmtPct(generalAvg)}</div><div class="pt-stat" style="color:${gst.color}"><span class="pt-dot" style="background:${gst.color}"></span>${gst.label}</div></div>
+  <div class="pt-kv">
+    <div><p class="k">Escritório</p><p class="v">${latestOffice?fmtPct(officeAvg):'—'}</p></div>
+    <div><p class="k">Área comum</p><p class="v">${latestCommon?fmtPct(commonAvg):'—'}</p></div>
+    <div><p class="k">Verificações</p><p class="v">${scopedAudits.length}</p></div>
+    <div><p class="k">Última verificação</p><p class="v">${fmtDateBr(lastAuditDate)}</p></div>
+    ${level?`<div><p class="k">Nível atual</p><p class="v">${level}</p></div>`:''}
   </div>
 </div>
-
-<div class="hero">
-  <div class="hero-left">
-    <span class="dept-tag">${(deptFilter||'TODOS OS DEPARTAMENTOS').toUpperCase()}</span>
-    <h2>Como está o desempenho geral?</h2>
-    <p>Consolidado das últimas avaliações registradas no sistema.</p>
-  </div>
-  ${levelBlockHtml}
-  <div class="hero-right">
-    <div class="emoji">${cls.emoji}</div>
-    <div class="value">${generalAvg.toFixed(1)}%</div>
-    <div class="pill">${cls.text}</div>
-  </div>
-</div>
-
-<div class="main-grid">
-  <div style="display:flex;flex-direction:column">
-    <p class="section-label">Sensos Avaliados</p>
-    <div class="metrics">${PILLARS.map((p,i)=>{const pc=classify(scores[i]);const w=Math.min(Math.max(scores[i],0),100);return`<div class="metric-card"><div class="metric-header"><div class="metric-icon" style="background:${pc.color}">${PILLAR_ICONS[p]||''}</div><div class="metric-label">${p}</div></div><div class="metric-value" style="color:${pc.color}">${scores[i].toFixed(1)}%</div><div class="progress-bar"><div class="progress-fill" style="width:${w}%;background:${pc.color}"></div></div><div class="metric-classification" style="color:${pc.color}">${pc.emoji} ${pc.text}</div></div>`;}).join('')}</div>
-    <p class="section-label">Evolução Geral</p>
-    <div class="evo-card">${evoSvg}</div>
-  </div>
-  <div class="side-col">
-    <div class="donut-card">
-      <p class="section-label" style="margin-bottom:8px">Média Geral</p>
-      <div class="donut-wrap">${donutSvg}<div class="donut-label">${generalAvg.toFixed(1)}%</div></div>
-      <span class="donut-sub">${cls.emoji} ${cls.text}</span>
-    </div>
-    <div class="side-info-card"><div class="side-info-icon" style="background:#eff6ff">🏢</div><div><p class="side-info-label">Escritório</p><p class="side-info-value" style="color:${classify(officeAvg).color}">${officeAvg.toFixed(1)}%</p></div></div>
-    <div class="side-info-card"><div class="side-info-icon" style="background:#fffbeb">👥</div><div><p class="side-info-label">Área Comum</p><p class="side-info-value" style="color:${classify(commonAvg).color}">${commonAvg.toFixed(1)}%</p></div></div>
-    <div class="side-info-row">
-      <div class="side-info-card"><p class="side-info-label">Verificações</p><p class="side-info-value">${scopedAudits.length}</p></div>
-      <div class="side-info-card"><p class="side-info-label">Última</p><p class="side-info-value" style="font-size:9px">${lastAuditDate}</p></div>
-    </div>
-  </div>
-</div>
-
-<div class="badges-section">
-  <div class="badges-section-title">🏅 ${badgeSectionTitle}${totalBadgesCount?` <span style="font-weight:700;color:#a16207">(${earnedBadges.length} de ${totalBadgesCount})</span>`:''}</div>
-  <div class="badges-grid">${badgesHtml}</div>
-</div>
-
-<div class="footer"><span>${empresa} · Semana ODS na Prática · Em apoio ao ODS 12 e ao ODS 18</span><span>Gerado automaticamente em ${new Date().toLocaleDateString('pt-BR')}</span></div>
-</div></body></html>`;
+<p class="pt-sec">Sensos avaliados</p>
+${premSensosTable(scores)}
+<p class="pt-sec">Evolução${deptFilter?' · '+premEsc(deptFilter):' · média mensal'}</p>
+${premChart(evoAudits,!!deptFilter)}
+${premBadges(earnedBadges,totalBadgesCount,badgeSectionTitle,b=>deptFilter?`${b.count}× conquistado`:`${b.depts} setor${b.depts>1?'es':''}`)}
+${premFooter()}
+</div>`);
 
   const blob=new Blob([html],{type:'text/html'});
   const url=URL.createObjectURL(blob);
@@ -1285,86 +1395,6 @@ const BADGE_TIERS=[
 function tierForCount(count){let t=null;BADGE_TIERS.forEach(tier=>{if(count>=tier.min)t=tier});return t}
 function nextTierForCount(count){return BADGE_TIERS.find(tier=>count<tier.min)||null}
 
-const BADGE_CATEGORIES=[
-  {key:'organizacao',label:'Organização',icon:'🧹'},
-  {key:'limpeza',label:'Limpeza',icon:'🧽'},
-  {key:'padronizacao',label:'Padronização',icon:'📁'},
-  {key:'disciplina',label:'Disciplina',icon:'🛡️'},
-  {key:'especiais',label:'Especiais',icon:'⭐'}
-];
-
-const BADGES=[
-  // Organização (Senso Utilização)
-  {id:'mestre-organizacao',category:'organizacao',name:'Mestre da Organização',icon:'🧺',stars:5,type:'pillar',field:'utilization_score',threshold:100,description:'Obtenha 100% no Senso Utilização em uma verificação.'},
-  {id:'mesa-exemplar',category:'organizacao',name:'Mesa Exemplar',icon:'🗂️',stars:3,type:'criterion',keywords:['mesa','bancada'],description:'Tenha todos os critérios sobre mesas e bancadas avaliados como "Atende".'},
-  {id:'armarios-em-ordem',category:'organizacao',name:'Armários em Ordem',icon:'🗄️',stars:3,type:'criterion',keywords:['armário','armários','arquivo','escaninho','prateleira','locker'],description:'Tenha todos os critérios sobre armários, arquivos e prateleiras avaliados como "Atende".'},
-  {id:'organizacao-total',category:'organizacao',name:'Organização Total',icon:'🏅',stars:5,type:'special',customType:'pillarStreak',field:'utilization_score',threshold:3,description:'Obtenha 100% no Senso Utilização em 3 verificações.'},
-
-  // Limpeza
-  {id:'mestre-limpeza',category:'limpeza',name:'Mestre da Limpeza',icon:'🧽',stars:4,type:'pillar',field:'cleanliness_score',threshold:100,description:'Obtenha 100% no Senso Limpeza em uma verificação.'},
-  {id:'copa-modelo',category:'limpeza',name:'Copa Modelo',icon:'☕',stars:3,type:'criterion',keywords:['cozinha','copa'],description:'Tenha todos os critérios sobre cozinha/copa avaliados como "Atende".'},
-  {id:'banheiro-exemplar',category:'limpeza',name:'Banheiro Exemplar',icon:'🚻',stars:3,type:'criterion',keywords:['banheiro'],description:'Tenha todos os critérios sobre banheiros avaliados como "Atende".'},
-  {id:'limpeza-absoluta',category:'limpeza',name:'Limpeza Absoluta',icon:'✨',stars:5,type:'special',customType:'pillarStreak',field:'cleanliness_score',threshold:3,description:'Obtenha 100% no Senso Limpeza em 3 verificações.'},
-
-  // Padronização
-  {id:'organizacao-digital',category:'padronizacao',name:'Organização Digital',icon:'💻',stars:3,type:'criterion',keywords:['digital','onedrive','sharepoint','pasta do setor'],description:'Tenha todos os critérios de organização digital avaliados como "Atende".'},
-  {id:'arquivos-padronizados',category:'padronizacao',name:'Arquivos Padronizados',icon:'📁',stars:3,type:'criterion',keywords:['nomenclatura','nomes padronizados','padronização de arquivos','padronização de pastas'],description:'Tenha todos os critérios de padronização de arquivos e pastas avaliados como "Atende".'},
-  {id:'equipamentos-identificados',category:'padronizacao',name:'Equipamentos Identificados',icon:'🖥️',stars:3,type:'criterion',keywords:['monitor','crachá','identificação de equipamentos'],description:'Tenha todos os critérios de identificação de equipamentos avaliados como "Atende".'},
-  {id:'padronizacao-total',category:'padronizacao',name:'Padronização Total',icon:'🏅',stars:5,type:'pillar',field:'standardization_score',threshold:100,description:'Obtenha 100% no Senso Padronização em uma verificação.'},
-
-  // Disciplina
-  {id:'computador-seguro',category:'disciplina',name:'Computador Seguro',icon:'🔐',stars:3,type:'criterion',keywords:['bloqueado','segurança da informação'],description:'Tenha o critério de segurança da informação avaliado como "Atende".'},
-  {id:'disciplina-total',category:'disciplina',name:'Disciplina Total',icon:'🛡️',stars:5,type:'pillar',field:'discipline_score',threshold:100,description:'Obtenha 100% no Senso Disciplina em uma verificação.'},
-  {id:'plano-de-acao-em-dia',category:'disciplina',name:'Plano de Ação em Dia',icon:'📋',stars:3,type:'criterion',keywords:['plano de ação'],description:'Tenha o critério de plano de ação avaliado como "Atende".'},
-  {id:'guardiao-5s',category:'disciplina',name:'Guardião do 5S',icon:'👑',stars:5,type:'special',customType:'pillarStreak',field:'discipline_score',threshold:5,description:'Obtenha 100% no Senso Disciplina em 5 verificações.'},
-
-  // Especiais
-  {id:'auditoria-perfeita',category:'especiais',name:'Verificação Perfeita',icon:'🏆',stars:5,type:'pillar',field:'overall_average',threshold:100,description:'Obtenha 100% de média geral em uma verificação.'},
-{
-  id:'campeao-temporada',
-  category:'especiais',
-  name:'Campeão da Temporada',
-  icon:'👑',
-  stars:5,
-  type:'special',
-  customType:'topRanked',
-  description:'Seja o departamento nº 1 no ranking ao final da temporada.'
-},
-  {id:'consistencia',category:'especiais',name:'Consistência',icon:'🔥',stars:4,type:'special',customType:'consecutiveAbove',threshold:90,streak:3,description:'Alcance 90%+ de média geral em 3 verificações seguidas.'},
-  {id:'melhor-evolucao',category:'especiais',name:'Melhor Evolução',icon:'🚀',stars:4,type:'special',customType:'evolution',minGain:15,description:'Melhore sua média geral em pelo menos 15 pontos entre a primeira e a última verificação.'},
-  {id:'lenda-missao',category:'especiais',name:'Lenda do Missão Simplificar',icon:'💎',stars:5,type:'special',customType:'legend',description:'Desbloqueie todos os outros selos.'},
-];
-
-function parseAuditResponses(audit){try{return JSON.parse(audit.responses_json||'{}')}catch(e){return{}}}
-
-function auditMatchesCriterionBadge(audit,badge){
-  const responses=parseAuditResponses(audit);
-  const matching=getAllCriteria().filter(c=>{
-    const text=((c.question||'')+' '+(c.criterion||'')).toLowerCase();
-    return badge.keywords.some(k=>text.includes(k));
-  });
-  if(matching.length===0)return false;
-  return matching.every(c=>{
-    const key=Object.keys(responses).find(k=>responses[k].entity_id===c.entity_id);
-    return key&&responses[key].response==='atende';
-  });
-}
-
-function criterionBadgeProgress(audit,badge){
-  if(!audit)return 0;
-  const responses=parseAuditResponses(audit);
-  const matching=getAllCriteria().filter(c=>{
-    const text=((c.question||'')+' '+(c.criterion||'')).toLowerCase();
-    return badge.keywords.some(k=>text.includes(k));
-  });
-  if(matching.length===0)return 0;
-  const atende=matching.filter(c=>{
-    const key=Object.keys(responses).find(k=>responses[k].entity_id===c.entity_id);
-    return key&&responses[key].response==='atende';
-  });
-  return Math.round((atende.length/matching.length)*100);
-}
-
 function sortAuditsByDate(audits){return [...audits].sort((a,b)=>(a.audit_timestamp||a.audit_date||'').localeCompare(b.audit_timestamp||b.audit_date||''))}
 
 // ============================================================
@@ -1380,13 +1410,7 @@ function sortAuditsByDate(audits){return [...audits].sort((a,b)=>(a.audit_timest
 // DC Logistics= 1 mês
 // ============================================================
 
-const SEASON_DURATION_MONTHS = {
-  'royal-cargo': 6,
-  'amtrans': 1,
-  'rentalog': 1,
-  'next': 1,
-  'dc-logistics': 1
-};
+// SEASON_DURATION_MONTHS fica em static/badges.js (compartilhado).
 
 function getCurrentCompanySlug(){
 
@@ -1460,54 +1484,38 @@ function addMonths(date, months){
   return d;
 }
 
+function getSeasons(){return getSeasonList(allData,getCurrentCompanySlug())}
+// Temporada da data (null se a data não cair em nenhuma temporada cadastrada).
 function getSeasonForDate(dateValue){
-
-  const duration = getSeasonDurationMonths();
-
-  const date = new Date(dateValue);
-
-  if(isNaN(date.getTime())) return null;
-
-  // TODAS as empresas iniciam a primeira temporada em 01/09/2026
-  const baseStart = new Date(2026, 8, 1);
-  baseStart.setHours(0,0,0,0);
-
-  const monthsDiff =
-    (date.getFullYear() - baseStart.getFullYear()) * 12 +
-    (date.getMonth() - baseStart.getMonth());
-
-  const seasonNumber =
-    Math.floor(monthsDiff / duration);
-
-  const seasonStart = new Date(baseStart);
-
-  seasonStart.setMonth(
-    baseStart.getMonth() + (seasonNumber * duration)
-  );
-
-  seasonStart.setHours(0,0,0,0);
-
-  const nextSeasonStart = new Date(seasonStart);
-
-  nextSeasonStart.setMonth(
-    seasonStart.getMonth() + duration
-  );
-
-  nextSeasonStart.setHours(0,0,0,0);
-
-  // Último instante antes da próxima temporada
-  const seasonEnd = new Date(nextSeasonStart);
-
-  seasonEnd.setDate(0);
-  seasonEnd.setHours(23,59,59,999);
-
-  return {
-    start: seasonStart,
-    end: seasonEnd,
-    duration,
-    number: seasonNumber
-  };
+  const d=dateValue instanceof Date?dateValue:new Date(dateValue);
+  if(isNaN(d.getTime()))return null;
+  const se=seasonForDate(getSeasons(),d);
+  return se?{...se,start:se.startDate,end:se.endDate,startStr:se.start_,endStr:se.end_}:null;
 }
+
+// ===== CARTÃO DA TEMPORADA (menu lateral) =====
+// Mostra dias restantes da temporada atual e quantos setores já tiveram
+// verificação de Escritório nela. Visível só para quem faz login.
+function renderSeasonCard(){
+  const card=document.getElementById('season-card');
+  if(!card)return;
+  const season=getSeasonForDate(new Date());
+  if(!season){card.classList.remove('hidden');document.getElementById('season-card-name').textContent='Sem temporada ativa';document.getElementById('season-card-days').textContent='';document.getElementById('season-card-count').textContent='Cadastre em Configurações';document.getElementById('season-card-pct').textContent='';document.getElementById('season-card-fill').style.width='0%';return}
+  card.classList.remove('hidden');
+  document.getElementById('season-card-name').textContent=season.name;
+  const today=new Date();today.setHours(0,0,0,0);
+  const end=new Date(season.end);end.setHours(0,0,0,0);
+  const days=Math.round((end-today)/86400000);
+  document.getElementById('season-card-days').textContent=days<=0?'último dia':(days===1?'falta 1 dia':`faltam ${days} dias`);
+  const depts=getDepts().filter(d=>d.name!=='Área Comum');
+  const done=new Set(getAudits().filter(a=>a.audit_type==='Escritório'&&auditBelongsToSeason(a,season)).map(a=>a.department));
+  const verified=depts.filter(d=>done.has(d.name)).length;
+  const pct=depts.length?Math.round(verified/depts.length*100):0;
+  document.getElementById('season-card-count').textContent=`${verified} de ${depts.length} setores verificados`;
+  document.getElementById('season-card-pct').textContent=pct+'%';
+  document.getElementById('season-card-fill').style.width=pct+'%';
+}
+document.getElementById('season-card')?.addEventListener('click',()=>{showTab('ranking');document.getElementById('sidebar')?.classList.remove('open')});
 
 function isSeasonClosed(season){
   return new Date() > season.end;
@@ -1522,309 +1530,25 @@ function auditBelongsToSeason(audit, season){
 }
 
 function getSeasonRanking(season){
-
-  const audits = getAudits();
-  const depts = getDepts();
-
-  if(!season || !depts.length) return [];
-
-  const seasonAudits = audits.filter(a =>
-    auditBelongsToSeason(a, season)
-  );
-
-  const commonAudits = seasonAudits.filter(
-    a => a.audit_type === 'Área Comum'
-  );
-
-  const latestCommon = commonAudits.length
-    ? commonAudits.reduce((latest,current) =>
-        (current.audit_timestamp || '') >
-        (latest.audit_timestamp || '')
-          ? current
-          : latest
-      )
-    : null;
-
-  const ranking = [];
-
-  depts.forEach(dept => {
-
-    const officeAudits = seasonAudits.filter(
-      a =>
-        a.audit_type === 'Escritório' &&
-        a.department === dept.name
-    );
-
-    const latestOffice = officeAudits.length
-      ? officeAudits.reduce((latest,current) =>
-          (current.audit_timestamp || '') >
-          (latest.audit_timestamp || '')
-            ? current
-            : latest
-        )
-      : null;
-
-    if(!latestOffice && !latestCommon) return;
-
-    const officeAvg = latestOffice
-      ? parseFloat(latestOffice.overall_average) || 0
-      : 0;
-
-    const commonAvg = latestCommon
-      ? parseFloat(latestCommon.overall_average) || 0
-      : 0;
-
-    let avg = 0;
-
-    if(officeAvg > 0 && commonAvg > 0){
-      avg = (officeAvg + commonAvg) / 2;
-    }else if(officeAvg > 0){
-      avg = officeAvg;
-    }else{
-      avg = commonAvg;
-    }
-
-    ranking.push({
-      name: dept.name,
-      avg
-    });
-
-  });
-
-  return ranking.sort((a,b) => b.avg - a.avg);
+  if(!season)return[];
+  const se=season.startStr?{start:season.startStr,end:season.endStr}:season;
+  return computeSeasonRanking(getAudits(),getDepts(),se);
 }
 
 
 // Retorna {unlocked,count,lastDate,lastValue,progress,progressLabel}
 function getBadgeStatus(badge,deptAudits,deptName,allStatusesForLegend){
   const sorted=sortAuditsByDate(deptAudits);
-  if(badge.type==='pillar'){
-    const matches=sorted.filter(a=>parseFloat(a[badge.field]||0)>=badge.threshold);
-    const best=sorted.reduce((m,a)=>Math.max(m,parseFloat(a[badge.field]||0)),0);
-    const last=matches.length?matches[matches.length-1]:null;
-    return{unlocked:matches.length>0,count:matches.length,lastDate:last?last.audit_date:null,
-      lastValue:last?parseFloat(last[badge.field]||0):best,
-      progress:Math.min(100,Math.round(best)),
-      progressLabel:matches.length?null:`Melhor resultado: ${best.toFixed(1)}% (faltam ${Math.max(0,badge.threshold-best).toFixed(1)}%)`};
-  }
-  if(badge.type==='criterion'){
-    const matches=sorted.filter(a=>auditMatchesCriterionBadge(a,badge));
-    const last=matches.length?matches[matches.length-1]:null;
-    const recentAudit=sorted.length?sorted[sorted.length-1]:null;
-    const prog=matches.length?100:criterionBadgeProgress(recentAudit,badge);
-    return{unlocked:matches.length>0,count:matches.length,lastDate:last?last.audit_date:null,
-      lastValue:null,progress:prog,
-      progressLabel:matches.length?null:(recentAudit?`${prog}% dos critérios relacionados atendidos`:'Ainda sem verificações avaliadas')};
-  }
-  // special
-  if(badge.customType==='pillarStreak'){
-    const matches=sorted.filter(a=>parseFloat(a[badge.field]||0)>=100);
-    const last=matches.length?matches[matches.length-1]:null;
-    return{unlocked:matches.length>=badge.threshold,count:matches.length,lastDate:last?last.audit_date:null,
-      lastValue:matches.length,progress:Math.min(100,Math.round((matches.length/badge.threshold)*100)),
-      progressLabel:`${matches.length} de ${badge.threshold} verificações com 100%`};
-  }
-  if(badge.customType==='consecutiveAbove'){
-    let best=0,cur=0;
-    sorted.forEach(a=>{if(parseFloat(a.overall_average||0)>=badge.threshold){cur++;best=Math.max(best,cur)}else{cur=0}});
-    const last=sorted.length?sorted[sorted.length-1]:null;
-    return{unlocked:best>=badge.streak,count:best>=badge.streak?1:0,lastDate:last?last.audit_date:null,
-      lastValue:best,progress:Math.min(100,Math.round((best/badge.streak)*100)),
-      progressLabel:`Sequência atual: ${cur} de ${badge.streak} verificações`};
-  }
-  if(badge.customType==='evolution'){
-    if(sorted.length<2)return{unlocked:false,count:0,lastDate:null,lastValue:0,progress:0,progressLabel:'São necessárias ao menos 2 verificações.'};
-    const gain=parseFloat(sorted[sorted.length-1].overall_average||0)-parseFloat(sorted[0].overall_average||0);
-    return{unlocked:gain>=badge.minGain,count:gain>=badge.minGain?1:0,lastDate:sorted[sorted.length-1].audit_date,
-      lastValue:gain,progress:Math.min(100,Math.round((Math.max(0,gain)/badge.minGain)*100)),
-      progressLabel:`Evolução atual: ${gain>=0?'+':''}${gain.toFixed(1)} pontos`};
-  }
-if(badge.customType==='topRanked'){
-
-  // ============================================================
-  // CAMPEÃO DA TEMPORADA
-  //
-  // Todas as temporadas começam em 01/09/2026.
-  //
-  // Royal Cargo:
-  //   01/09/2026 → 28/02/2027
-  //
-  // Demais empresas:
-  //   01/09/2026 → 30/09/2026
-  //   01/10/2026 → 31/10/2026
-  //   01/11/2026 → 30/11/2026
-  //   etc.
-  //
-  // Somente temporadas ENCERRADAS podem conceder o selo.
-  //
-  // Cada temporada vencida = +1 no contador.
-  // ============================================================
-
-  const now = new Date();
-
-  const duration = getSeasonDurationMonths();
-
-  const baseStart = new Date(2026, 8, 1);
-  baseStart.setHours(0,0,0,0);
-
-  // ------------------------------------------------------------
-  // Quantas temporadas já começaram?
-  // ------------------------------------------------------------
-
-  const monthsDiff =
-    (now.getFullYear() - baseStart.getFullYear()) * 12 +
-    (now.getMonth() - baseStart.getMonth());
-
-  const currentSeasonNumber =
-    Math.floor(monthsDiff / duration);
-
-  let championshipCount = 0;
-  let lastChampionshipDate = null;
-
-  // ------------------------------------------------------------
-  // Analisa TODAS as temporadas desde 01/09/2026
-  // ------------------------------------------------------------
-
-  for(
-    let seasonNumber = 0;
-    seasonNumber <= currentSeasonNumber;
-    seasonNumber++
-  ){
-
-    // Início da temporada
-    const seasonStart = new Date(baseStart);
-
-    seasonStart.setMonth(
-      baseStart.getMonth() +
-      (seasonNumber * duration)
-    );
-
-    seasonStart.setHours(0,0,0,0);
-
-    // Início da próxima temporada
-    const nextSeasonStart = new Date(seasonStart);
-
-    nextSeasonStart.setMonth(
-      seasonStart.getMonth() + duration
-    );
-
-    nextSeasonStart.setHours(0,0,0,0);
-
-    // Último dia da temporada atual
-    const seasonEnd = new Date(nextSeasonStart);
-
-    seasonEnd.setDate(0);
-    seasonEnd.setHours(23,59,59,999);
-
-    // ----------------------------------------------------------
-    // Se a temporada ainda estiver aberta:
-    // NÃO concede selo.
-    // ----------------------------------------------------------
-
-    if(now <= seasonEnd){
-      continue;
-    }
-
-    const season = {
-      start: seasonStart,
-      end: seasonEnd,
-      duration,
-      number: seasonNumber
-    };
-
-    // ----------------------------------------------------------
-    // CALCULA O RANKING FINAL DA TEMPORADA
-    // ----------------------------------------------------------
-
-    const ranking = getSeasonRanking(season);
-
-    if(!ranking || ranking.length === 0){
-      continue;
-    }
-
-    // Primeiro colocado = campeão
-    const champion = ranking[0];
-
-    if(!champion || !champion.name){
-      continue;
-    }
-
-    // ----------------------------------------------------------
-    // Se este departamento foi o campeão:
-    // soma 1 campeonato.
-    // ----------------------------------------------------------
-
-    if(
-      String(champion.name).trim() ===
-      String(deptName).trim()
-    ){
-
-      championshipCount++;
-
-      lastChampionshipDate =
-        seasonEnd.toISOString().slice(0,10);
-    }
-
-  }
-
-  // ============================================================
-  // NUNCA FOI CAMPEÃO
-  // ============================================================
-
-  if(championshipCount === 0){
-
-    return {
-      unlocked:false,
-      count:0,
-      lastDate:null,
-      lastValue:0,
-      progress:0,
-      progressLabel:
-        'Ainda não foi campeão de uma temporada'
-    };
-
-  }
-
-  // ============================================================
-  // CAMPEÃO HISTÓRICO
-  // ============================================================
-
-  return {
-    unlocked:true,
-
-    // Quantas temporadas esse departamento venceu
-    count:championshipCount,
-
-    // Data da última temporada vencida
-    lastDate:lastChampionshipDate,
-
-    lastValue:1,
-
-    progress:100,
-
-    progressLabel:
-      championshipCount === 1
-        ? 'Campeão de 1 temporada'
-        : `Campeão de ${championshipCount} temporadas`
-  };
-}
-  
-  if(badge.customType==='legend'){
-    const others=BADGES.filter(b=>b.id!==badge.id);
-    const unlocked=others.length>0&&others.every(b=>allStatusesForLegend[b.id]&&allStatusesForLegend[b.id].unlocked);
-    const unlockedCount=others.filter(b=>allStatusesForLegend[b.id]&&allStatusesForLegend[b.id].unlocked).length;
-    return{unlocked,count:unlocked?1:0,lastDate:null,lastValue:unlockedCount,
-      progress:Math.round((unlockedCount/others.length)*100),
-      progressLabel:`${unlockedCount} de ${others.length} outros selos desbloqueados`};
-  }
-  return{unlocked:false,count:0,lastDate:null,lastValue:0,progress:0,progressLabel:''};
+  if(badge.rule==='legend')return legendBadgeStatus(badge,allStatusesForLegend||{});
+  if(badge.rule!=='topRanked')return evaluateScoreBadge(badge,deptAudits,{seasons:getSeasons()});
+  return topRankedStatus(deptName,getSeasons(),getAudits(),getDepts());
 }
 
 function computeAllBadgeStatuses(deptName){
-  const deptAudits=getAudits().filter(a=>a.department===deptName);
+  const deptAudits=getAudits().filter(a=>a.department===deptName&&a.audit_type==='Escritório');
   const base={};
-  BADGES.filter(b=>b.customType!=='legend').forEach(b=>{base[b.id]=getBadgeStatus(b,deptAudits,deptName,null)});
-  const legendBadge=BADGES.find(b=>b.customType==='legend');
+  BADGES.filter(b=>b.rule!=='legend').forEach(b=>{base[b.id]=getBadgeStatus(b,deptAudits,deptName,null)});
+  const legendBadge=BADGES.find(b=>b.rule==='legend');
   if(legendBadge)base[legendBadge.id]=getBadgeStatus(legendBadge,deptAudits,deptName,base);
   return base;
 }
@@ -1881,7 +1605,7 @@ function renderSelosTab(){
       return `<div class="selo-card ${st.unlocked?'':'locked'}${tier?` tier-${tier.key}`:''}" data-badge-id="${b.id}">
         ${tier?`<span class="selo-tier-chip" title="${tier.label}">${tier.icon}</span>`:''}
         ${st.unlocked?'':'<span class="selo-lock-badge">🔒</span>'}
-        <div class="selo-medal${tier?` tier-${tier.key}`:''}">${st.unlocked?b.icon:'🔒'}</div>
+        <div class="selo-medal${tier?` tier-${tier.key}`:''}">${st.unlocked?badgeIconHtml(b):'🔒'}</div>
         <div class="selo-name">${b.name}</div>
         <div class="selo-stars">${st.unlocked?starsHtml:'&nbsp;'}</div>
       </div>`;
@@ -1908,7 +1632,7 @@ function openBadgeModal(badgeId){
   const st=currentSelosStatuses[badgeId];if(!st)return;
   const medal=document.getElementById('badge-modal-medal');
   const modalTier=st.unlocked?tierForCount(st.count):null;
-  medal.textContent=st.unlocked?badge.icon:'🔒';
+  medal.innerHTML=st.unlocked?badgeIconHtml(badge):'🔒';
   medal.className='selo-modal-medal'+(st.unlocked?'':' locked')+(modalTier?` tier-${modalTier.key}`:'');
   document.getElementById('badge-modal-name').textContent=badge.name;
   document.getElementById('badge-modal-stars').innerHTML=st.unlocked?`${'⭐'.repeat(badge.stars)}${modalTier?` <span class="tier-badge-label tier-${modalTier.key}">${modalTier.icon} ${modalTier.label}</span>`:''}`:'';
@@ -1957,6 +1681,8 @@ async function loadCurrentUserInfo(){
     renderSidebarUserCard();
     renderCompanySwitcher();
     updatePublicLink();
+    {const t=document.getElementById('cfg-tab-empresas');if(t)t.classList.toggle('hidden',!currentUserInfo.isSuperAdmin)}
+    if(typeof renderSidebarLogo==='function')renderSidebarLogo();
 
     if(
       typeof renderReports==='function' &&
@@ -2024,9 +1750,11 @@ function renderSidebarUserCard(){
   const roleEl=document.getElementById('sidebar-user-role');
   if(!avatar)return;
   avatar.innerHTML=currentUserInfo.photo?`<img src="${currentUserInfo.photo}">`:'<i data-lucide="user" class="w-5 h-5"></i>';
-  nameEl.textContent=currentUserInfo.department||currentUserInfo.name||currentUserInfo.email||'—';
-  roleEl.textContent=currentUserInfo.isSuperAdmin?'Superadministrador':(currentUserInfo.isAdmin?'Administrador':'Responsável pela Verificação');
-  if(currentUserInfo.company&&currentUserInfo.company.name){nameEl.textContent=(currentUserInfo.department?currentUserInfo.department+' · ':'')+currentUserInfo.company.name}
+  nameEl.textContent=currentUserInfo.name||currentUserInfo.email||'—';
+  const roleTxt=currentUserInfo.isSuperAdmin?'Superadministrador':(currentUserInfo.isAdmin?'Administrador':'Responsável pela Verificação');
+  const coName=currentUserInfo.company&&currentUserInfo.company.name?currentUserInfo.company.name:'';
+  roleEl.textContent=coName?`${roleTxt} · ${coName}`:roleTxt;
+  roleEl.title=roleEl.textContent;
   lucide.createIcons();
 }
 const sidebarUserCardEl=document.getElementById('sidebar-user-card');
@@ -2464,10 +2192,13 @@ async function renderActivityLogSection(){
   if(!currentUserInfo)await loadCurrentUserInfo();
   const fieldset=document.getElementById('activity-log-fieldset');
   if(!fieldset)return;
+  const logForbidden=document.getElementById('activity-log-forbidden');
   if(!currentUserInfo||!currentUserInfo.isAdmin){
     fieldset.classList.add('hidden');
+    if(logForbidden)logForbidden.classList.remove('hidden');
     return;
   }
+  if(logForbidden)logForbidden.classList.add('hidden');
   fieldset.classList.remove('hidden');
   const tbody=document.getElementById('activity-log-table');
   const empty=document.getElementById('activity-log-empty');
@@ -2494,3 +2225,186 @@ async function renderActivityLogSection(){
     </tr>`;
   }).join('');
 }
+
+
+// ===== CONFIGURAÇÕES: ABAS =====
+function showConfigTab(key){
+  if(key==='empresas')renderCompaniesConfig();
+  document.querySelectorAll('.cfg-tab').forEach(t=>t.classList.toggle('active',t.dataset.cfg===key));
+  document.querySelectorAll('.cfg-panel').forEach(p=>p.classList.toggle('active',p.dataset.cfgPanel===key));
+  // O botão "Salvar Configurações" só vale para Classificação e PDF.
+  const row=document.getElementById('cfg-save-row');
+  if(row)row.classList.toggle('hidden',!(key==='classificacao'||key==='pdf'));
+}
+document.querySelectorAll('.cfg-tab').forEach(t=>t.addEventListener('click',()=>showConfigTab(t.dataset.cfg)));
+showConfigTab('classificacao');
+
+// ===== CONFIGURAÇÕES: TEMPORADAS =====
+// Ficam no config "seasons" (JSON) da empresa ativa. Na primeira edição,
+// as temporadas da regra antiga são gravadas como ponto de partida.
+let seasonEditId=null;
+function brDate(iso){const p=String(iso||'').split('-');return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:'—'}
+function editableSeasons(){return getSeasons().map(s=>({id:s.id,name:s.name,start:s.start,end:s.end}))}
+async function saveConfigValue(key,value){
+  const existing=allData.find(r=>r.type==='config'&&r.config_key===key);
+  if(existing)await window.dataSdk.update({...existing,config_value:value});
+  else await window.dataSdk.create({type:'config',entity_id:uid(),config_key:key,config_value:value});
+}
+async function persistSeasons(list){
+  // Temporadas criadas automaticamente passam a ser fixas ao salvar.
+  const clean=list.map(s=>({id:String(s.id||uid()).replace(/^(auto|padrao)-/,'t-'),name:s.name,start:s.start,end:s.end})).sort((a,b)=>a.start.localeCompare(b.start));
+  await saveConfigValue('seasons',JSON.stringify(clean));
+  const msg=document.getElementById('season-msg');if(msg){msg.classList.remove('hidden');setTimeout(()=>msg.classList.add('hidden'),2000)}
+}
+function renderSeasonsConfig(){
+  const tb=document.getElementById('seasons-table');if(!tb)return;
+  const isAdmin=currentUserInfo&&currentUserInfo.isAdmin;
+  const list=getSeasons();
+  const label={closed:['Encerrada','background:#F1F2F4;color:#6B7280'],current:['Em andamento','background:#E6F4EC;color:#1F6B45'],next:['Próxima','background:#E6F0FB;color:#1D4F8C']};
+  tb.innerHTML=list.length?list.map(s=>{
+    const st=seasonStatus(s);
+    let extra='';
+    if(st==='closed'){const r=computeSeasonRanking(getAudits(),getDepts(),s);extra=r.length?`<div class="text-[11px]" style="color:#8A6410">🏆 Campeão: ${r[0].name}</div>`:''}
+    if(st==='current'){const d=Math.round((seasonDate(s.end)-seasonDate(seasonIso(new Date())))/86400000);extra=`<div class="text-[11px] text-gray-500">${d<=0?'último dia':(d===1?'falta 1 dia':`faltam ${d} dias`)}</div>`}
+    if(s.auto)extra+='<div class="text-[11px] text-amber-700">criada automaticamente</div>';
+    const actions=isAdmin?`<button type="button" class="season-edit px-2 py-1 text-xs" data-id="${s.id}" title="Editar">✏️</button><button type="button" class="season-del px-2 py-1 text-xs" data-id="${s.id}" title="Excluir">🗑️</button>`:'';
+    return `<tr class="border-b"><td class="p-2"><span class="font-semibold">${s.name}</span>${extra}</td><td class="p-2 whitespace-nowrap">${brDate(s.start)}</td><td class="p-2 whitespace-nowrap">${brDate(s.end)}</td><td class="p-2"><span class="season-st" style="${label[st][1]}">${label[st][0]}</span></td><td class="p-2 text-right whitespace-nowrap">${actions}</td></tr>`;
+  }).join(''):'<tr><td colspan="5" class="p-4 text-center text-gray-400">Nenhuma temporada cadastrada.</td></tr>';
+  tb.querySelectorAll('.season-edit').forEach(b=>b.addEventListener('click',()=>openSeasonForm(b.dataset.id)));
+  tb.querySelectorAll('.season-del').forEach(b=>b.addEventListener('click',async()=>{
+    const s=editableSeasons().find(x=>x.id===b.dataset.id);if(!s)return;
+    const closed=seasonStatus({start:s.start,end:s.end})==='closed';
+    if(!confirm(`Excluir "${s.name}"?${closed?' Ela já terminou: o selo Campeão desta temporada deixa de existir.':''}`))return;
+    await persistSeasons(editableSeasons().filter(x=>x.id!==s.id));
+  }));
+  document.getElementById('add-season-btn').classList.toggle('hidden',!isAdmin);
+  const auto=document.getElementById('season-auto'),months=document.getElementById('season-auto-months');
+  auto.checked=getConfig('season_auto','true')==='true';
+  months.value=String(parseInt(getConfig('season_auto_months',String(companySeasonMonths(getCurrentCompanySlug()))),10)||1);
+  auto.disabled=months.disabled=!isAdmin;
+}
+function openSeasonForm(id){
+  seasonEditId=id||null;
+  const s=id?editableSeasons().find(x=>x.id===id):null;
+  document.getElementById('season-form').classList.remove('hidden');
+  document.getElementById('season-form-title').textContent=s?'Editar temporada':'Nova temporada';
+  document.getElementById('season-form-error').classList.add('hidden');
+  if(s){document.getElementById('season-name').value=s.name;document.getElementById('season-start').value=s.start;document.getElementById('season-end').value=s.end}
+  else{
+    const last=editableSeasons().slice(-1)[0];
+    const sug=last?seasonNextAfter(last.end,parseInt(document.getElementById('season-auto-months').value,10)||1):null;
+    document.getElementById('season-name').value=sug?sug.name:'';
+    document.getElementById('season-start').value=sug?sug.start:'';
+    document.getElementById('season-end').value=sug?sug.end:'';
+  }
+}
+document.getElementById('add-season-btn').addEventListener('click',()=>openSeasonForm(null));
+document.getElementById('season-cancel-btn').addEventListener('click',()=>document.getElementById('season-form').classList.add('hidden'));
+['season-name','season-start','season-end'].forEach(id=>document.getElementById(id).addEventListener('input',()=>document.getElementById('season-form-error').classList.add('hidden')));
+document.getElementById('season-save-btn').addEventListener('click',async()=>{
+  const name=document.getElementById('season-name').value.trim();
+  const start=document.getElementById('season-start').value,end=document.getElementById('season-end').value;
+  const err=document.getElementById('season-form-error');
+  const list=editableSeasons();
+  let msg=!name||!start||!end?'Preencha nome, início e fim.':(end<start?'O fim precisa ser depois do início.':'');
+  if(!msg){const clash=list.find(x=>x.id!==seasonEditId&&start<=x.end&&end>=x.start);if(clash)msg=`As datas se sobrepõem à "${clash.name}". Ajuste o início ou o fim.`}
+  if(msg){err.textContent=msg;err.classList.remove('hidden');return}
+  const old=seasonEditId?list.find(x=>x.id===seasonEditId):null;
+  if(old&&seasonStatus(old)==='closed'&&(old.start!==start||old.end!==end)){
+    if(!confirm('Esta temporada já terminou. Mudar as datas pode mudar o resultado dela, inclusive o campeão. Continuar?'))return;
+  }
+  const next=old?list.map(x=>x.id===old.id?{...x,name,start,end}:x):[...list,{id:'t-'+uid(),name,start,end}];
+  const btn=document.getElementById('season-save-btn');btn.disabled=true;
+  try{await persistSeasons(next);document.getElementById('season-form').classList.add('hidden')}finally{btn.disabled=false}
+});
+document.getElementById('season-auto').addEventListener('change',e=>saveConfigValue('season_auto',e.target.checked?'true':'false'));
+document.getElementById('season-auto-months').addEventListener('change',e=>saveConfigValue('season_auto_months',e.target.value));
+
+
+// ===== LOGO DO MENU =====
+// A logo oficial diz "Royal Cargo Brasil", então aparece só na Royal.
+// Nas outras empresas fica o nome do programa. Clicar abre o Dashboard.
+function renderSidebarLogo(){
+  const isRoyal=getCurrentCompanySlug()==='royal-cargo';
+  const img=document.getElementById('sidebar-logo-img'),txt=document.getElementById('sidebar-logo-text');
+  if(!img||!txt)return;
+  img.style.display=isRoyal?'block':'none';
+  txt.style.display=isRoyal?'none':'flex';
+}
+document.getElementById('sidebar-logo-link')?.addEventListener('click',e=>{
+  e.preventDefault();showTab('dashboard');document.getElementById('sidebar')?.classList.remove('open');
+});
+
+
+// ===== CONFIGURAÇÕES: EMPRESAS (só superadministradoras) =====
+// Excluir arquiva a empresa: ela some do sistema, mas nenhum dado é apagado.
+let companyEditId=null,companiesCache=[];
+function slugPreview(t){return String(t||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)}
+async function renderCompaniesConfig(){
+  const tab=document.getElementById('cfg-tab-empresas');if(!tab)return;
+  const isSuper=currentUserInfo&&currentUserInfo.isSuperAdmin;
+  tab.classList.toggle('hidden',!isSuper);
+  if(!isSuper)return;
+  const tb=document.getElementById('companies-table');
+  try{const r=await fetch('/api/companies/manage');companiesCache=r.ok?await r.json():[]}catch(e){companiesCache=[]}
+  tb.innerHTML=companiesCache.map(c=>{
+    const active=c.status==='active';
+    const cur=currentUserInfo.companyId===c.id;
+    return `<tr class="border-b"><td class="p-2"><span class="font-semibold">${c.name}</span>${cur?' <span class="text-[11px] text-blue-600 font-semibold">· aberta agora</span>':''}</td><td class="p-2 text-xs text-gray-500">/publico/${c.slug}</td><td class="p-2 text-center">${c.users}</td><td class="p-2 text-center">${c.departments}</td><td class="p-2 text-center">${c.audits}</td><td class="p-2"><span class="season-st" style="${active?'background:#E6F4EC;color:#1F6B45':'background:#F1F2F4;color:#6B7280'}">${active?'Ativa':'Inativa'}</span></td><td class="p-2 text-right whitespace-nowrap"><button type="button" class="company-edit px-2 py-1 text-xs" data-id="${c.id}" title="Editar">✏️</button><button type="button" class="company-del px-2 py-1 text-xs" data-id="${c.id}" title="Excluir">🗑️</button></td></tr>`;
+  }).join('')||'<tr><td colspan="7" class="p-4 text-center text-gray-400">Nenhuma empresa cadastrada.</td></tr>';
+  tb.querySelectorAll('.company-edit').forEach(b=>b.addEventListener('click',()=>openCompanyForm(+b.dataset.id)));
+  tb.querySelectorAll('.company-del').forEach(b=>b.addEventListener('click',()=>deleteCompany(+b.dataset.id)));
+}
+function openCompanyForm(id){
+  companyEditId=id||null;
+  const c=id?companiesCache.find(x=>x.id===id):null;
+  document.getElementById('company-form').classList.remove('hidden');
+  document.getElementById('company-form-title').textContent=c?'Editar empresa':'Nova empresa';
+  document.getElementById('company-name').value=c?c.name:'';
+  const slug=document.getElementById('company-slug');
+  slug.value=c?c.slug:'';slug.disabled=!!c;
+  document.getElementById('company-slug-hint').textContent=c?'O endereço não muda, para não quebrar o link já compartilhado.':'Gerado a partir do nome. Depois de criado, não muda.';
+  document.getElementById('company-status-wrap').classList.toggle('hidden',!c);
+  document.getElementById('company-status').value=c?c.status:'active';
+  document.getElementById('company-form-error').classList.add('hidden');
+}
+async function reloadCompaniesEverywhere(){
+  await loadCurrentUserInfo();
+  if(typeof renderCompanySwitcher==='function')renderCompanySwitcher();
+  await renderCompaniesConfig();
+}
+function companyMsg(t){const m=document.getElementById('company-msg');m.textContent='✓ '+t;m.classList.remove('hidden');setTimeout(()=>m.classList.add('hidden'),2500)}
+async function deleteCompany(id){
+  const c=companiesCache.find(x=>x.id===id);if(!c)return;
+  const extra=c.audits||c.users||c.departments?`\n\nEla tem ${c.users} usuário(s), ${c.departments} setor(es) e ${c.audits} verificação(ões). Esses dados ficam guardados no banco, mas deixam de aparecer no sistema, e os usuários dela não conseguem mais entrar.`:'';
+  if(!confirm(`Excluir a empresa "${c.name}"?${extra}`))return;
+  const r=await fetch('/api/companies/manage/'+id,{method:'DELETE'});const d=await r.json().catch(()=>({}));
+  if(!r.ok||d.isError){alert(d.message||'Não foi possível excluir.');return}
+  const wasCurrent=currentUserInfo.companyId===id;
+  await reloadCompaniesEverywhere();
+  if(wasCurrent&&typeof reloadAllData==='function')await reloadAllData();
+  companyMsg('Empresa excluída');
+}
+document.getElementById('add-company-btn')?.addEventListener('click',()=>openCompanyForm(null));
+document.getElementById('company-cancel-btn')?.addEventListener('click',()=>document.getElementById('company-form').classList.add('hidden'));
+document.getElementById('company-name')?.addEventListener('input',e=>{
+  document.getElementById('company-form-error').classList.add('hidden');
+  if(!companyEditId){const s=document.getElementById('company-slug');if(!s.dataset.touched)s.value=slugPreview(e.target.value)}
+});
+document.getElementById('company-slug')?.addEventListener('input',e=>{e.target.dataset.touched='1';document.getElementById('company-form-error').classList.add('hidden')});
+document.getElementById('company-save-btn')?.addEventListener('click',async()=>{
+  const name=document.getElementById('company-name').value.trim();
+  const err=document.getElementById('company-form-error');
+  if(!name){err.textContent='Informe o nome da empresa.';err.classList.remove('hidden');return}
+  const btn=document.getElementById('company-save-btn');btn.disabled=true;
+  try{
+    const body=companyEditId?{name,status:document.getElementById('company-status').value}:{name,slug:document.getElementById('company-slug').value.trim()};
+    const r=await fetch('/api/companies/manage'+(companyEditId?'/'+companyEditId:''),{method:companyEditId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.isError){err.textContent=d.message||'Não foi possível salvar.';err.classList.remove('hidden');return}
+    document.getElementById('company-form').classList.add('hidden');
+    document.getElementById('company-slug').dataset.touched='';
+    await reloadCompaniesEverywhere();
+    companyMsg(companyEditId?'Empresa atualizada':'Empresa criada');
+  }finally{btn.disabled=false}
+});

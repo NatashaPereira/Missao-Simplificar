@@ -59,6 +59,7 @@
     .selos-progress-track{background:rgba(255,255,255,.15);border-radius:999px;height:10px;overflow:hidden;margin:10px 0}
     .selos-progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#2D6A4F,#58D68D);transition:width .5s ease}
     .selos-level-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 14px;font-weight:700;font-size:13px}
+    .selo-gif{width:62%;height:62%;object-fit:contain;display:block}
     .selo-category-block{margin-top:22px}
     .selo-category-head{display:flex;align-items:center;justify-content:between;gap:10px;margin-bottom:10px}
     .selo-category-title{font-weight:800;font-size:15px;color:#1f2937;display:flex;align-items:center;gap:8px}
@@ -269,21 +270,25 @@
     .manual-final .gold-underline{width:70px;height:3px;background:#D4AF37;border-radius:3px;margin:22px auto 0}
 
     /* ===== LAYOUT DA ÁREA PÚBLICA ===== */
-    body.public-body{display:block!important;min-height:100vh;height:auto!important;overflow:auto!important;background:#F8FAF9;color:#1f2937}
-    .public-header{height:76px;background:#10261D;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid rgba(255,255,255,.10);position:sticky;top:0;z-index:40}
-    .public-header .brand-name{font-weight:800;font-size:18px;letter-spacing:1px;line-height:1.2}
-    .public-header .brand-sub{display:block;color:#58D68D;font-size:9px;font-weight:700;letter-spacing:2.4px;margin-top:5px}
-    .public-badge-tag{display:inline-flex;align-items:center;padding:7px 13px;border-radius:999px;background:rgba(88,214,141,.12);border:1px solid rgba(88,214,141,.28);color:#d1fae5;font-size:12px;font-weight:700}
-    .public-nav{height:54px;background:#fff;border-bottom:1px solid #E6ECE8;display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 20px;position:sticky;top:76px;z-index:35;box-shadow:0 2px 8px rgba(15,45,34,.04)}
-    .public-nav-link{display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:9px;color:#64748b;font-size:13px;font-weight:700;cursor:pointer;transition:.18s}
-    .public-nav-link:hover{background:#f0fdf4;color:#166534}
-    .public-nav-link.active{background:#10261D;color:#fff}
+    body.public-body{display:block!important;min-height:100vh;height:auto!important;overflow:auto!important;background:#F5F7FB;color:#17202A}
+    .public-header{height:80px;background:#fff;color:#17202A;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid #E6E8EC;position:sticky;top:0;z-index:40}
+    .public-header .brand-name{font-weight:800;font-size:17px;line-height:1.2;color:#17202A}
+    .public-logo{height:58px;width:auto;display:block}
+    .public-logo-mark{width:38px;height:38px;border-radius:10px;background:#2451F5;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .public-header .brand-sub{display:block;color:#6B7280;font-size:11px;font-weight:600;margin-top:2px}
+    .public-badge-tag{display:inline-flex;align-items:center;padding:7px 13px;border-radius:999px;background:#E9EEFF;border:1px solid #E9EEFF;color:#2451F5;font-size:12px;font-weight:700}
+    .public-nav{height:54px;background:#fff;border-bottom:1px solid #E6ECE8;display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 20px;position:sticky;top:80px;z-index:35;box-shadow:0 2px 8px rgba(23,32,42,.04)}
+    .public-nav-link{display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:9px;color:#5B6472;font-size:13px;font-weight:700;cursor:pointer;transition:.18s}
+    .public-nav-link:hover{background:#F5F7FB;color:#17202A}
+    .public-nav-link.active{background:#E9EEFF;color:#2451F5}
     .public-main{width:min(1180px,calc(100% - 32px));margin:0 auto;padding:26px 0 48px}
+    .public-footer{text-align:center;font-size:12px;font-weight:600;color:#9CA3AF;padding:24px 16px 32px;margin-top:12px}
     .public-tab{display:none}
     .public-tab.active{display:block}
     .public-main .kpi-card{width:100%}
     @media(max-width:640px){
-      .public-header{height:auto;min-height:68px;padding:14px 16px;gap:12px}
+      .public-header{height:auto;min-height:68px;padding:10px 14px;gap:10px}
+      .public-logo{height:44px}
       .public-header .brand-name{font-size:15px}
       .public-badge-tag{font-size:10px;padding:6px 9px}
       .public-nav{top:68px;height:auto;justify-content:flex-start;overflow-x:auto;padding:7px 10px}
@@ -295,7 +300,8 @@
 <body class="public-body">
   <header class="public-header no-print">
     <div>
-      <div class="brand-name">MISSÃO SIMPLIFICAR<span class="brand-sub">SEMANA ODS NA PRÁTICA · EM APOIO AO ODS 12 E AO ODS 8</span></div>
+      <img id="public-logo-img" class="public-logo" src="/static/img/logo-missao-simplificar.png" alt="Missão Simplificar · Royal Cargo Brasil · em contribuição aos ODS 8 e 12" style="display:none">
+      <div id="public-logo-text" style="display:none;align-items:center;gap:10px"><span class="public-logo-mark"><i data-lucide="crown" class="w-5 h-5"></i></span><div class="brand-name">Missão Simplificar<span class="brand-sub">Semana ODS na Prática</span></div></div>
     </div>
     <div class="flex items-center gap-2"><span id="public-company-name" class="public-badge-tag">Empresa</span><span class="public-badge-tag">🔗 Acesso Público</span></div>
   </header>
@@ -318,7 +324,7 @@
         <div class="overflow-x-auto">
           <table class="w-full">
             <thead>
-              <tr class="bg-emerald-50 border-b-2 border-emerald-200">
+              <tr style="background:#F5F7FB;border-bottom:2px solid #E6E8EC">
                 <th class="p-3 text-left text-xs font-bold uppercase text-gray-700">Posição</th>
                 <th class="p-3 text-left text-xs font-bold uppercase text-gray-700">Departamento</th>
                 <th class="p-3 text-right text-xs font-bold uppercase text-gray-700">Média Geral</th>
@@ -409,22 +415,22 @@
               <div class="manual-section-num">02</div>
               <div><div class="manual-section-title">Sistema de Pontuação</div><div class="manual-section-sub">Como cada critério é avaliado</div></div>
             </div>
-            <p class="manual-prose">Durante a verificação, cada item do checklist recebe uma destas três respostas:</p>
+            <p class="manual-prose">Durante a verificação, cada item do checklist é avaliado numa barra de 0% a 100%, arrastando até o percentual que representa o quanto o item atende ao critério (pode ser qualquer valor, como 43%). A nota de cada senso é a média desses percentuais. Conforme o valor, o item se enquadra numa destas faixas:</p>
             <div class="manual-score-grid">
               <div class="manual-score-card atende">
                 <div class="manual-score-icon">✅</div>
                 <div class="manual-score-title">ATENDE</div>
-                <div class="manual-score-desc">O item está 100% de acordo com o critério. Vale nota cheia (100 pontos).</div>
+                <div class="manual-score-desc">De 80% a 100%. O item está de acordo com o critério, no máximo com pequenos detalhes. É a faixa que conta para os selos que exigem "Atende".</div>
               </div>
               <div class="manual-score-card parcial">
                 <div class="manual-score-icon">🟡</div>
                 <div class="manual-score-title">PARCIAL</div>
-                <div class="manual-score-desc">O item está quase certo, mas tem algum detalhe fora do padrão. Vale metade da nota (50 pontos).</div>
+                <div class="manual-score-desc">De 40% a 79%. O item está parcialmente de acordo, com pontos fora do padrão a corrigir.</div>
               </div>
               <div class="manual-score-card nao">
                 <div class="manual-score-icon">❌</div>
                 <div class="manual-score-title">NÃO ATENDE</div>
-                <div class="manual-score-desc">O item não cumpre o critério estabelecido. Não pontua (0 pontos).</div>
+                <div class="manual-score-desc">De 0% a 39%. O item não cumpre o critério estabelecido.</div>
               </div>
             </div>
           </section>
@@ -623,24 +629,25 @@
 
             <div class="manual-compare" style="margin-bottom:18px">
               <div class="manual-compare-col ok">
-                <div class="manual-compare-head" style="color:#1f2937">🌟 Tire 100% em um senso</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Se numa verificação seu setor bater 100% em Utilização, Limpeza, Padronização ou Disciplina, vocês ganham o selo <strong>"Mestre"</strong> daquele senso na hora.</p>
+                <div class="manual-compare-head" style="color:#1f2937">🌟 Suba os degraus de cada senso</div>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Cada senso (Utilização, Limpeza, Padronização e Disciplina) tem três selos: <strong>Em Dia</strong> com 80% ou mais, <strong>Mestre</strong> com 95% ou mais e <strong>Absoluto</strong> com 95% ou mais em 3 verificações.</p>
               </div>
               <div class="manual-compare-col bad" style="background:#eff6ff;border-color:#bfdbfe">
-                <div class="manual-compare-head" style="color:#1f2937">🎯 Capriche nos detalhes</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Selos como <strong>Mesa Exemplar</strong>, <strong>Banheiro Exemplar</strong> e <strong>Copa Modelo</strong> exigem que todos os itens daquele assunto estejam "Atende" na mesma verificação.</p>
+                <div class="manual-compare-head" style="color:#1f2937">🎯 Capriche em todos os itens</div>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6"><strong>Tudo em Ordem</strong>: nenhum item abaixo de 60% em 2 verificações seguidas. <strong>Nota Máxima</strong>: todos os itens com 90% ou mais na mesma verificação.</p>
               </div>
             </div>
             <div class="manual-compare" style="margin-bottom:18px">
               <div class="manual-compare-col ok" style="background:#fefce8;border-color:#fef08a">
                 <div class="manual-compare-head" style="color:#1f2937">🔥 Mantenha a régua alta</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">3 verificações seguidas com 90%+ → <strong>Consistência</strong>. Grande evolução desde a primeira verificação → <strong>Melhor Evolução</strong>. Tirou 100% de nota geral → <strong>Verificação Perfeita</strong>.</p>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6"><strong>Consistência</strong>: 90% ou mais em 4 verificações seguidas. <strong>Virada</strong>: sair de menos de 70% para 90% ou mais na verificação seguinte. <strong>Melhor Evolução</strong>: subir 20 pontos na temporada e terminar com 85% ou mais. <strong>Verificação Perfeita</strong>: 98% ou mais de média geral. <strong>Uma Verdadeira Equipe</strong>: os 4 sensos sobem juntos em relação à verificação anterior — sinal de que todo o setor colaborou.</p>
               </div>
               <div class="manual-compare-col ok" style="background:#fdf1e7;border-color:#f3d5b5">
                 <div class="manual-compare-head" style="color:#1f2937">🏆 Seja o melhor</div>
-                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Se o seu departamento ficar em 1º lugar no ranking geral, ganha o selo <strong>Campeão da Temporada</strong>. Desbloqueie todos os outros selos e ganhe o mais raro de todos: <strong>Lenda do Missão Simplificar</strong>.</p>
+                <p style="font-size:12.5px;color:#4b5563;line-height:1.6">Termine a temporada em 1º lugar no ranking e ganhe o selo <strong>Campeão da Temporada</strong>. Desbloqueie todos os outros selos e ganhe o mais raro de todos: <strong>Lenda do Missão Simplificar</strong>.</p>
               </div>
             </div>
+            <p class="manual-prose" style="margin-bottom:18px">Os selos contam só as verificações de <strong>Escritório</strong>, então todos os setores disputam exatamente os mesmos 21 selos. Eles saem das notas de cada verificação: mudar o checklist não tira selos já conquistados.</p>
 
             <div class="manual-badges-recap">
               <p style="font-weight:900;font-size:14px;color:#92400e;margin-bottom:4px">💎 Repetindo, o selo evolui!</p>
@@ -681,7 +688,7 @@
 
   </main>
 
-  <footer class="public-footer no-print">Semana ODS na Prática · Em apoio ao ODS 12 e ao ODS 18</footer>
+  <footer class="public-footer no-print">Missão Simplificar · Em contribuição aos ODS 8 e 12</footer>
 
   <!-- MODAL DE SELO -->
   <div id="badge-modal" class="modal-overlay">
@@ -700,6 +707,7 @@
     </div>
   </div>
 
+  <script src="/static/badges.js"></script>
   <script src="/static/public.js"></script>
 </body>
 </html>

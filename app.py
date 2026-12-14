@@ -119,6 +119,20 @@ def _row_value(row, idx, key):
     return row[idx] if USE_POSTGRES else row[key]
 
 
+COMPANY_ONLY_CONFIG_KEYS = {"seasons", "season_auto", "season_auto_months"}
+
+
+def _template_ok(rtype, payload):
+    """Critérios e configurações-base podem ser copiados para uma empresa nova;
+    temporadas são de cada empresa e não são copiadas."""
+    if rtype != "config":
+        return True
+    try:
+        return json.loads(payload).get("config_key") not in COMPANY_ONLY_CONFIG_KEYS
+    except Exception:
+        return True
+
+
 def init_db():
     if USE_POSTGRES:
         conn = psycopg2.connect(DATABASE_URL)
@@ -191,8 +205,7 @@ def init_db():
             cur.execute("SELECT id FROM companies WHERE slug = %s", (slug,))
             if cur.fetchone() is None:
                 cur.execute("INSERT INTO companies (slug, name, status) VALUES (%s,%s,'active')", (slug, name))
-            else:
-                cur.execute("UPDATE companies SET name=%s WHERE slug=%s", (name, slug))
+            # Empresa já existente: mantém nome/status editados em Configurações.
             conn.commit()
         cur.execute("SELECT id FROM companies WHERE slug = %s", ("royal-cargo",))
         royal_id = cur.fetchone()[0]
@@ -226,6 +239,7 @@ def init_db():
                 cur.execute("SELECT type,payload FROM records WHERE company_id=%s AND type IN ('criterion','config') ORDER BY id", (royal_id,))
                 templates = cur.fetchall()
                 for rtype, payload in templates:
+                    if not _template_ok(rtype, payload): continue
                     cur.execute("INSERT INTO records (type,payload,company_id) VALUES (%s,%s,%s)", (rtype,payload,company_id))
                 conn.commit()
         cur.close()
@@ -298,8 +312,7 @@ def init_db():
         for slug, name in COMPANY_SEEDS:
             if conn.execute("SELECT id FROM companies WHERE slug=?", (slug,)).fetchone() is None:
                 conn.execute("INSERT INTO companies (slug,name,status) VALUES (?,?,'active')", (slug, name))
-            else:
-                conn.execute("UPDATE companies SET name=? WHERE slug=?", (name, slug))
+            # Empresa já existente: mantém nome/status editados em Configurações.
         conn.commit()
         royal_id = conn.execute("SELECT id FROM companies WHERE slug=?", ("royal-cargo",)).fetchone()["id"]
         conn.execute("UPDATE records SET company_id=? WHERE company_id IS NULL", (royal_id,))
@@ -325,6 +338,7 @@ def init_db():
             if count == 0:
                 templates=conn.execute("SELECT type,payload FROM records WHERE company_id=? AND type IN ('criterion','config') ORDER BY id", (royal_id,)).fetchall()
                 for template in templates:
+                    if not _template_ok(template["type"], template["payload"]): continue
                     conn.execute("INSERT INTO records (type,payload,company_id) VALUES (?,?,?)", (template["type"],template["payload"],company_id))
                 conn.commit()
         conn.close()
@@ -608,6 +622,10 @@ def login():
         return jsonify({"isError": True, "message": "E-mail ou senha inválidos."}), 401
     if (user.get("status") or "active") == "inactive":
         return jsonify({"isError": True, "message": "Este usuário está inativo. Fale com um administrador."}), 403
+    if user.get("profile") != "super_admin" and user.get("company_id"):
+        ucomp = get_company_by_id(user.get("company_id"))
+        if not ucomp or ucomp.get("status") != "active":
+            return jsonify({"isError": True, "message": "A empresa deste usuário está desativada. Fale com um administrador."}), 403
     session.clear(); session["user_id"]=user["id"]; session["user_email"]=user["email"]; session["user_name"]=user.get("name") or user["email"]
     session["user_profile"]=user.get("profile") or "auditor"; session["company_id"]=user.get("company_id")
     if user.get("profile") == "super_admin":
@@ -646,6 +664,102 @@ def switch_company():
     if not company or company.get("status")!='active': return jsonify({"isError":True,"message":"Empresa não encontrada."}),404
     session["active_company_id"]=cid
     return jsonify({"isOk":True,"company":company,"publicUrl":f"/publico/{company['slug']}"})
+
+
+# ===== CADASTRO DE EMPRESAS (Configurações > Empresas) =====
+# "Excluir" arquiva a empresa (status='deleted'): some do sistema e do link
+# público, mas nenhum dado é apagado do banco.
+def _slugify(text):
+    import unicodedata, re as _re
+    t = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode().lower()
+    return _re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40] or "empresa"
+
+
+def _company_counts(db, company_id):
+    p = _placeholder()
+    users = _fetch_one(db, f"SELECT COUNT(*) FROM users WHERE company_id={p}", (company_id,))[0]
+    audits = _fetch_one(db, f"SELECT COUNT(*) FROM records WHERE company_id={p} AND type='audit'", (company_id,))[0]
+    depts = _fetch_one(db, f"SELECT COUNT(*) FROM records WHERE company_id={p} AND type='department'", (company_id,))[0]
+    return {"users": int(users), "audits": int(audits), "departments": int(depts)}
+
+
+@app.route("/api/companies/manage", methods=["GET"])
+@super_admin_required
+def companies_manage_list():
+    db = get_db()
+    rows = _fetch_all(db, "SELECT id, slug, name, status FROM companies WHERE status <> 'deleted' ORDER BY name")
+    out = []
+    for r in rows:
+        cid = int(_row_value(r, 0, "id"))
+        item = {"id": cid, "slug": _row_value(r, 1, "slug"), "name": _row_value(r, 2, "name"), "status": _row_value(r, 3, "status")}
+        item.update(_company_counts(db, cid))
+        out.append(item)
+    return jsonify(out)
+
+
+@app.route("/api/companies/manage", methods=["POST"])
+@super_admin_required
+def companies_manage_create():
+    body = request.get_json(force=True) or {}
+    name = (body.get("name") or "").strip()
+    if not name:
+        return jsonify({"isError": True, "message": "Informe o nome da empresa."}), 400
+    slug = _slugify(body.get("slug") or name)
+    db = get_db(); p = _placeholder()
+    if _fetch_one(db, f"SELECT id FROM companies WHERE slug={p}", (slug,)) is not None:
+        return jsonify({"isError": True, "message": f"Já existe uma empresa com o endereço '{slug}'. Use outro."}), 400
+    if USE_POSTGRES:
+        new_id = _execute(db, "INSERT INTO companies (slug,name,status) VALUES (%s,%s,'active') RETURNING id", (slug, name))
+    else:
+        cur = db.execute("INSERT INTO companies (slug,name,status) VALUES (?,?,'active')", (slug, name)); db.commit(); new_id = cur.lastrowid
+    # Começa com os critérios e configurações-base da Royal (sem temporadas).
+    royal = get_company_by_slug("royal-cargo")
+    if royal:
+        for r in _fetch_all(db, f"SELECT type,payload FROM records WHERE company_id={p} AND type IN ('criterion','config') ORDER BY id", (royal["id"],)):
+            rtype = _row_value(r, 0, "type"); payload = _row_value(r, 1, "payload")
+            if _template_ok(rtype, payload):
+                _execute(db, f"INSERT INTO records (type,payload,company_id) VALUES ({p},{p},{p})", (rtype, payload, new_id))
+    log_activity("create", "company", new_id, f"Empresa criada: {name}", company_id=new_id)
+    return jsonify({"isOk": True, "company": get_company_by_id(new_id)})
+
+
+@app.route("/api/companies/manage/<int:cid>", methods=["PUT"])
+@super_admin_required
+def companies_manage_update(cid):
+    company = get_company_by_id(cid)
+    if not company or company.get("status") == "deleted":
+        return jsonify({"isError": True, "message": "Empresa não encontrada."}), 404
+    body = request.get_json(force=True) or {}
+    name = (body.get("name") or company["name"]).strip()
+    status = body.get("status") or company["status"]
+    if status not in ("active", "inactive"):
+        status = company["status"]
+    if not name:
+        return jsonify({"isError": True, "message": "Informe o nome da empresa."}), 400
+    if status == "inactive" and len(list_companies()) <= 1 and company["status"] == "active":
+        return jsonify({"isError": True, "message": "Precisa ficar pelo menos uma empresa ativa."}), 400
+    db = get_db(); p = _placeholder()
+    _execute(db, f"UPDATE companies SET name={p}, status={p} WHERE id={p}", (name, status, cid))
+    log_activity("update", "company", cid, f"Empresa editada: {company['name']} → {name} ({status})", company_id=cid)
+    return jsonify({"isOk": True, "company": get_company_by_id(cid)})
+
+
+@app.route("/api/companies/manage/<int:cid>", methods=["DELETE"])
+@super_admin_required
+def companies_manage_delete(cid):
+    company = get_company_by_id(cid)
+    if not company or company.get("status") == "deleted":
+        return jsonify({"isError": True, "message": "Empresa não encontrada."}), 404
+    active = list_companies()
+    if company["status"] == "active" and len(active) <= 1:
+        return jsonify({"isError": True, "message": "Precisa ficar pelo menos uma empresa ativa."}), 400
+    db = get_db(); p = _placeholder()
+    _execute(db, f"UPDATE companies SET status='deleted' WHERE id={p}", (cid,))
+    log_activity("delete", "company", cid, f"Empresa excluída (arquivada): {company['name']}", company_id=cid)
+    if session.get("active_company_id") == cid:
+        rest = list_companies()
+        session["active_company_id"] = rest[0]["id"] if rest else None
+    return jsonify({"isOk": True})
 
 
 USER_LIST_COLUMNS = "u.id,u.email,u.name,u.department,u.role,u.profile,u.status,u.photo,u.last_access,u.company_id,c.name AS company_name,c.slug AS company_slug"
@@ -756,14 +870,14 @@ def delete_user(user_id):
     _execute(db,f"DELETE FROM users WHERE id={p}",(user_id,)); return jsonify({"isOk":True,"deletedId":str(user_id)})
 
 
-PUBLIC_CONFIG_KEYS={"otimo","bom","regular","manual_html"}
+PUBLIC_CONFIG_KEYS={"otimo","bom","regular","manual_html","seasons","season_auto","season_auto_months"}
 
 
 def _sanitize_public_audit(record):
     clean=dict(record); responses={}
     try:
         raw=json.loads(clean.get("responses_json") or "{}")
-        for key,r in raw.items(): responses[key]={"entity_id":r.get("entity_id"),"response":r.get("response")}
+        for key,r in raw.items(): responses[key]={"entity_id":r.get("entity_id"),"response":r.get("response"),"score":r.get("score")}
     except Exception: pass
     clean["responses_json"]=json.dumps(responses,ensure_ascii=False); clean.pop("auditor",None); clean.pop("companion",None); return clean
 
