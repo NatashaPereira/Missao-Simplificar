@@ -917,29 +917,12 @@ document.getElementById('close-report-btn').addEventListener('click',()=>documen
 document.getElementById('report-close-btn').addEventListener('click',()=>document.getElementById('report-modal').classList.remove('show'));
 
 // ===== RANKING =====
+let rankingMode='all';
 function renderRanking(){
-  const container=document.getElementById('ranking-table');const empty=document.getElementById('ranking-empty');
-  const audits=getAudits();const depts=getDepts();
-  if(!depts.length||!audits.length){container.innerHTML='';empty.classList.remove('hidden');return}
-  const commonAudits=audits.filter(a=>a.audit_type==='Área Comum');
-  const latestCommon=commonAudits.length?commonAudits.reduce((l,c)=>(c.audit_timestamp||'0')>(l.audit_timestamp||'0')?c:l):null;
-  const deptScores=[];
-  depts.forEach(d=>{
-    const officeAudits=audits.filter(a=>a.audit_type==='Escritório'&&a.department===d.name);
-    const latestOffice=officeAudits.length?officeAudits.reduce((l,c)=>(c.audit_timestamp||'0')>(l.audit_timestamp||'0')?c:l):null;
-    if(!latestOffice&&!latestCommon)return;
-    let avg=0;
-    const oAvg=latestOffice?parseFloat(latestOffice.overall_average)||0:0;
-    const cAvg=latestCommon?parseFloat(latestCommon.overall_average)||0:0;
-    if(oAvg>0&&cAvg>0)avg=(oAvg+cAvg)/2;
-    else if(oAvg>0)avg=oAvg;else avg=cAvg;
-    const recentDate=latestOffice?latestOffice.audit_date:'—';
-    deptScores.push({name:d.name,avg,date:recentDate});
-  });
-  if(!deptScores.length){container.innerHTML='';empty.classList.remove('hidden');return}
-  empty.classList.add('hidden');deptScores.sort((a,b)=>b.avg-a.avg);
-  container.innerHTML='';
-  deptScores.forEach((d,i)=>{const cls=classify(d.avg);const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':'';const tr=document.createElement('tr');tr.className='border-b hover:bg-gray-50';tr.innerHTML=`<td class="p-3 text-sm font-bold">${medal} ${i+1}º</td><td class="p-3 text-sm">${d.name}</td><td class="p-3 text-center font-extrabold" style="color:${cls.color}">${d.avg.toFixed(1)}%</td><td class="p-3 text-center hidden sm:table-cell"><span class="text-lg">${cls.emoji}</span> <span class="text-xs font-bold" style="color:${cls.color}">${cls.text}</span></td><td class="p-3 text-right text-xs text-gray-500 hidden lg:table-cell">${d.date}</td>`;container.appendChild(tr)});
+  const el=document.getElementById('ranking-root');if(!el)return;
+  renderRankingPodium(el,{audits:getAudits(),depts:getDepts(),seasons:getSeasons(),mode:rankingMode,
+    thresholds:{otimo:parseFloat(getConfig('otimo','95')),bom:parseFloat(getConfig('bom','80')),regular:parseFloat(getConfig('regular','60'))},
+    onMode:m=>{rankingMode=m;renderRanking()}});
 }
 
 // ===== CONFIG =====

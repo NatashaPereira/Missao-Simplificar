@@ -298,3 +298,101 @@ function topRankedStatus(deptName,seasons,audits,depts){
   }
   return{unlocked:count>0,count,lastDate,lastValue:count,progress:count?100:0,progressLabel:label||(count===1?'Campeão de 1 temporada':`Campeão de ${count} temporadas`)};
 }
+
+// ===== RANKING COM PÓDIO (usado no app e na página pública) =====
+function rankLevel(v,th){
+  if(v>=th.otimo)return{label:'Ótimo',fg:'#166534',bg:'#DCFCE7',line:'#16A34A',num:'#15803D'};
+  if(v>=th.bom)return{label:'Bom',fg:'#1D4ED8',bg:'#DBEAFE',line:'#2563EB',num:'#2563EB'};
+  if(v>=th.regular)return{label:'Regular',fg:'#92400E',bg:'#FEF3C7',line:'#F59E0B',num:'#B45309'};
+  return{label:'Ruim',fg:'#B91C1C',bg:'#FEE2E2',line:'#EF4444',num:'#DC2626'};
+}
+// Mesma regra de sempre: última de Escritório do setor + última de Área Comum.
+// Com temporada, só entram verificações com data dentro dela.
+function computeRankingRows(audits,depts,season){
+  let list=audits;
+  if(season)list=audits.filter(a=>{const d=String(a.audit_date||'').slice(0,10);return d&&d>=season.start&&d<=season.end});
+  const latest=l=>l.length?l.reduce((x,c)=>(c.audit_timestamp||'0')>(x.audit_timestamp||'0')?c:x):null;
+  const common=latest(list.filter(a=>a.audit_type==='Área Comum'));
+  const rows=[];
+  depts.forEach(d=>{
+    const office=latest(list.filter(a=>a.audit_type==='Escritório'&&a.department===d.name));
+    if(!office&&!common)return;
+    if(season&&!office)return;
+    const o=office?parseFloat(office.overall_average)||0:0,c=common?parseFloat(common.overall_average)||0:0;
+    rows.push({name:d.name,avg:o>0&&c>0?(o+c)/2:(o||c),date:office?office.audit_date:''});
+  });
+  return rows.sort((a,b)=>b.avg-a.avg);
+}
+function rkEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+function rkInitials(n){const w=String(n).trim().split(/\s+/).filter(x=>x.length>2||/^[A-Z]{2,}$/.test(x));const p=(w.length?w:String(n).split(/\s+/));return((p[0]||'')[0]+((p[1]||p[0]||'')[p[1]?0:1]||'')).toUpperCase()}
+function rkFmt(v){return v.toFixed(1).replace('.',',')+'%'}
+function rkDate(d){if(!d)return'';const s=String(d).slice(0,10).split('-');return s.length===3?`${s[2]}/${s[1]}/${s[0]}`:d}
+function ensureRankingStyles(){
+  if(document.getElementById('rk-styles'))return;
+  const st=document.createElement('style');st.id='rk-styles';
+  st.textContent=`
+.rk-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+.rk-title{font-size:22px;font-weight:800;color:#111827}.rk-sub{font-size:13px;color:#6B7280;margin-top:2px}
+.rk-seg{display:inline-flex;gap:6px}.rk-seg button{font-size:12px;font-weight:600;border:1px solid #E5E7EB;background:#fff;color:#4B5563;border-radius:999px;padding:6px 12px;cursor:pointer}
+.rk-seg button.on{background:#2451F5;border-color:#2451F5;color:#fff}
+.rk-podium{display:flex;justify-content:center;align-items:flex-end;gap:12px;margin:26px 0 0}
+.rk-step{width:180px;max-width:31%;text-align:center}
+.rk-av{border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;font-weight:800}
+.rk-name{font-size:14px;font-weight:700;color:#1F2937;margin-top:8px;line-height:1.2;min-height:34px;display:flex;align-items:center;justify-content:center}
+.rk-pct{font-weight:800}
+.rk-block{border-radius:12px 12px 0 0;margin-top:8px;display:flex;align-items:center;justify-content:center;font-weight:800}
+.rk-base{border-top:2px solid #E5E7EB;margin-bottom:14px}
+.rk-list{display:flex;flex-direction:column;gap:8px}
+.rk-row{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(80px,200px) 64px 80px;align-items:center;gap:12px;padding:10px 14px;border:1px solid #EEF0F3;border-radius:12px}
+.rk-pos{font-weight:800;color:#6B7280}.rk-dn{font-size:14px;color:#1F2937;font-weight:600}.rk-dd{font-size:11px;color:#9CA3AF;font-weight:400}
+.rk-bar{background:#EEF0F3;border-radius:99px;height:8px;overflow:hidden}.rk-bar div{height:8px;border-radius:99px}
+.rk-val{font-size:14px;font-weight:800;text-align:right}
+.rk-tag{font-size:11px;font-weight:700;border-radius:99px;padding:3px 8px;text-align:center}
+.rk-foot{font-size:12px;color:#6B7280;margin-top:14px;display:flex;gap:16px;flex-wrap:wrap}
+.rk-empty{color:#9CA3AF;font-size:14px;text-align:center;padding:36px 0}
+@media(max-width:640px){
+ .rk-podium{gap:6px}.rk-name{font-size:12px;min-height:30px}
+ .rk-row{grid-template-columns:30px minmax(0,1fr) 56px;gap:8px;padding:10px}
+ .rk-row .rk-bar{grid-column:2 / 4;grid-row:2}.rk-row .rk-tag{display:none}
+}`;
+  document.head.appendChild(st);
+}
+// el: contêiner; opts: {audits,depts,thresholds,seasons,mode,onMode}
+function renderRankingPodium(el,opts){
+  ensureRankingStyles();
+  const th=opts.thresholds;
+  const cur=(opts.seasons||[]).find(s=>seasonStatus(s)==='current')||null;
+  const mode=cur?(opts.mode||'all'):'all';
+  const rows=computeRankingRows(opts.audits||[],opts.depts||[],mode==='season'?cur:null);
+  const fmtD=s=>rkDate(s);
+  const sub=mode==='season'&&cur?`${rkEsc(cur.name||'Temporada atual')} · ${fmtD(cur.start)} a ${fmtD(cur.end)} · ${rows.length} ${rows.length===1?'setor verificado':'setores verificados'}`
+    :`Todo o período · ${rows.length} ${rows.length===1?'setor verificado':'setores verificados'}`;
+  let h=`<div class="rk-head"><div><div class="rk-title">🏆 Ranking dos departamentos</div><div class="rk-sub">${sub}</div></div>`;
+  if(cur)h+=`<div class="rk-seg"><button type="button" data-rk="season" class="${mode==='season'?'on':''}">Temporada atual</button><button type="button" data-rk="all" class="${mode==='all'?'on':''}">Todo o período</button></div>`;
+  h+='</div>';
+  if(!rows.length){
+    h+=`<div class="rk-empty">${mode==='season'?'Nenhum setor verificado nesta temporada ainda.':'Sem dados de verificação disponíveis.'}</div>`;
+  }else{
+    const P=[
+      {i:1,av:44,fs:16,pct:19,h:80,num:26,bg:'#E8ECF2',fg:'#64748B',ring:'#A8B2C1',avbg:'#EEF1F6'},
+      {i:0,av:56,fs:19,pct:24,h:112,num:32,bg:'#F6E7B0',fg:'#8A6A00',ring:'#D4AF37',avbg:'#FFF7DD',crown:true},
+      {i:2,av:44,fs:16,pct:19,h:60,num:24,bg:'#F1DFD1',fg:'#8A4F24',ring:'#C58B5C',avbg:'#F8ECE3'}
+    ];
+    h+='<div class="rk-podium">';
+    P.forEach(p=>{const r=rows[p.i];if(!r){h+='<div class="rk-step"></div>';return}const lv=rankLevel(r.avg,th);
+      h+=`<div class="rk-step">${p.crown?'<div style="font-size:24px;line-height:1">👑</div>':''}<div class="rk-av" style="width:${p.av}px;height:${p.av}px;font-size:${p.fs}px;background:${p.avbg};border:3px solid ${p.ring};color:${p.fg}">${rkEsc(rkInitials(r.name))}</div><div class="rk-name">${rkEsc(r.name)}</div><div class="rk-pct" style="font-size:${p.pct}px;color:${lv.num}">${rkFmt(r.avg)}</div><div class="rk-block" style="height:${p.h}px;background:${p.bg};color:${p.fg};font-size:${p.num}px">${p.i+1}º</div></div>`});
+    h+='</div><div class="rk-base"></div>';
+    if(rows.length>3){
+      h+='<div class="rk-list">';
+      rows.slice(3).forEach((r,k)=>{const lv=rankLevel(r.avg,th);
+        h+=`<div class="rk-row"><span class="rk-pos">${k+4}º</span><div><div class="rk-dn">${rkEsc(r.name)}</div>${r.date?`<div class="rk-dd">Última verificação: ${fmtD(r.date)}</div>`:''}</div><div class="rk-bar"><div style="width:${Math.max(0,Math.min(100,r.avg))}%;background:${lv.line}"></div></div><span class="rk-val" style="color:${lv.num}">${rkFmt(r.avg)}</span><span class="rk-tag" style="background:${lv.bg};color:${lv.fg}">${lv.label}</span></div>`});
+      h+='</div>';
+    }
+    const goals=[[th.bom,'Bom'],[th.otimo,'Ótimo']];
+    let near=null;
+    rows.forEach(r=>{const g=goals.find(x=>r.avg<x[0]);if(g){const gap=g[0]-r.avg;if(!near||gap<near.gap)near={name:r.name,gap,label:g[1]}}});
+    h+=`<div class="rk-foot"><span>🎯 Meta: ${rkFmt(th.bom).replace(',0%','%')}</span>${near?`<span>${rkEsc(near.name)} está a ${near.gap.toFixed(1).replace('.',',')} ${near.gap<2?'ponto':'pontos'} de virar ${near.label}</span>`:''}</div>`;
+  }
+  el.innerHTML=h;
+  el.querySelectorAll('[data-rk]').forEach(b=>b.addEventListener('click',()=>opts.onMode&&opts.onMode(b.dataset.rk)));
+}
